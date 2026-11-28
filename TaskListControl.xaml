@@ -61,6 +61,7 @@
             <Setter Property="BorderBrush" Value="{StaticResource ControlBorder}"/>
             <Setter Property="Foreground" Value="#FF353225"/>
             <Setter Property="FontSize" Value="12"/>
+            <Setter Property="FirstDayOfWeek" Value="Monday"/>
             <!-- Replaces the stock item template, which draws a hard-coded white frame inside the calendar. -->
             <Setter Property="CalendarItemStyle">
                 <Setter.Value>

@@ -1,5 +1,9 @@
 # Version history
 
+## 2.13.2 — 2026-11-28
+
+- Start the task date calendar week on Monday.
+
 ## 2.13.1 — 2026-12-02
 
 - Grow the task window when the add-subtask form opens and give the subtask list less space first when the screen limits growth.
