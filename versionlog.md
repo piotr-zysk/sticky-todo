@@ -1,5 +1,9 @@
 # Version history
 
+## 2.13.3 — 2026-11-28
+
+- Align the subtask and details scrollbars in task windows.
+
 ## 2.13.2 — 2026-11-28
 
 - Start the task date calendar week on Monday.

@@ -50,7 +50,7 @@
             <Button Grid.Column="5" Width="30" Content="&#x2715;" Background="Transparent" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Window}}"
                     BorderThickness="0" Cursor="Hand" ToolTip="Close details" AutomationProperties.Name="Close details" Click="Close_Click"/>
         </Grid>
-        <local:TaskListControl x:Name="ChildView" DockPanel.Dock="Top"/>
+        <local:TaskListControl x:Name="ChildView" DockPanel.Dock="Top" Margin="0,0,5,0"/>
         <Grid x:Name="DetailsPane" Margin="5,0,5,5">
             <FlowDocumentScrollViewer x:Name="MarkdownPreview" Visibility="Collapsed" IsToolBarVisible="False" IsSelectionEnabled="True"
                                       Background="Transparent" BorderThickness="0"

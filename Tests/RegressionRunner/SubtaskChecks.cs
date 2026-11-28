@@ -221,8 +221,10 @@ static partial class Program
                   "typing from the header in subtasks-only mode starts the add form even when the list is empty");
             Find<Button>(note, "AddChildButton").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             PumpDispatcher(TimeSpan.FromMilliseconds(20));
-            Check(Math.Abs(view.ActualWidth - (note.ActualWidth - 2)) < 2,
-                  "child-list view fills the window width without an empty trailing strip");
+            var detailsPane = Find<FrameworkElement>(note, "DetailsPane");
+            Check(view.Margin.Right == detailsPane.Margin.Right &&
+                  Math.Abs(view.ActualWidth - (note.ActualWidth - 7)) < 2,
+                  "child-list and details panes share a right inset");
             var listWidth = note.Width;
             var zoomSettings = Storage.LoadSettings();
             zoomSettings.ZoomPercent = 150;
