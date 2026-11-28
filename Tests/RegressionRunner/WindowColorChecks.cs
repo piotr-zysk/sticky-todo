@@ -116,7 +116,8 @@ static partial class Program
                   "saving Clear removes only the selected override");
             var note = notes[root.Id];
             Find<Button>(note, "ViewButton").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            Check(!note.IsListView && BackgroundOf(note) == "#FF322020", "text and list modes share their background");
+            Check(Find<FlowDocumentScrollViewer>(note, "MarkdownPreview").IsVisible && BackgroundOf(note) == "#FF322020",
+                  "the Markdown view shares the editor's background");
             note.Close();
             notes[child.Id].Close();
             notes[leaf.Id].Close();
@@ -142,7 +143,7 @@ static partial class Program
 
             var snapshot = Storage.LoadSnapshot();
             Invoke<object?>(main, "ApplySyncedTasks", snapshot);
-            Check(BackgroundOf(notes[leaf.Id]) == "#FF445566" && notes[root.Id].IsListView &&
+            Check(BackgroundOf(notes[leaf.Id]) == "#FF445566" && Find<FlowDocumentScrollViewer>(notes[root.Id], "MarkdownPreview").IsVisible &&
                   File.ReadAllText(Storage.TasksPath) == beforeTasks && JsonSerializer.Serialize(Storage.LoadSnapshot()) == beforeSync,
                   "sync rebinding preserves local overrides without touching task timestamps or remote data");
             notes[root.Id].SetCompletionState(false, true);

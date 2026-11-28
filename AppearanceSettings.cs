@@ -3,6 +3,8 @@ using System.Windows.Media;
 
 namespace StickyTodo;
 
+internal enum TaskWindowMode { Editor, Markdown, SubtasksOnly }
+
 public class AppearanceSettings
 {
     int _itemDeleteRetentionSeconds = 5;
@@ -12,6 +14,29 @@ public class AppearanceSettings
 
     public string BackgroundColor { get; set; } = "#F9EDB5";
     public List<string> RecentColors { get; set; } = new();
+    Dictionary<string, string> _taskWindowModes = new();
+    public Dictionary<string, string> TaskWindowModes
+    {
+        get => _taskWindowModes;
+        set
+        {
+            _taskWindowModes = new();
+            if (value == null) return;
+            foreach (var pair in value)
+                if (Guid.TryParse(pair.Key, out var id) && id != Guid.Empty &&
+                    pair.Value is "markdown" or "subtasksOnly")
+                    _taskWindowModes[id.ToString("N")] = pair.Value;
+        }
+    }
+
+    internal TaskWindowMode GetTaskWindowMode(Guid id) =>
+        TaskWindowModes.GetValueOrDefault(id.ToString("N")) switch
+        {
+            "markdown" => TaskWindowMode.Markdown,
+            "subtasksOnly" => TaskWindowMode.SubtasksOnly,
+            _ => TaskWindowMode.Editor
+        };
+
     Dictionary<string, string> _windowBackgroundColors = new();
     public Dictionary<string, string> WindowBackgroundColors
     {
@@ -31,6 +56,7 @@ public class AppearanceSettings
         var copy = (AppearanceSettings)MemberwiseClone();
         copy.RecentColors = ColorHelper.Sanitize(RecentColors);
         copy.WindowBackgroundColors = WindowBackgroundColors;
+        copy.TaskWindowModes = TaskWindowModes;
         return copy;
     }
     public double Opacity { get; set; } = 1;

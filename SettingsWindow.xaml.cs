@@ -16,18 +16,7 @@ public partial class SettingsWindow : Window
     public SettingsWindow(AppearanceSettings settings, Action<AppearanceSettings> preview, GoogleConnection? google = null)
     {
         _google = google;
-        Settings = new()
-        {
-            BackgroundColor = settings.BackgroundColor,
-            WindowBackgroundColors = settings.WindowBackgroundColors,
-            RecentColors = ColorHelper.Sanitize(settings.RecentColors),
-            Opacity = settings.Opacity,
-            ItemDeleteRetentionSeconds = settings.ItemDeleteRetentionSeconds,
-            MaxItemsToDisplay = settings.MaxItemsToDisplay,
-            DetailsAutoSaveIntervalSeconds = settings.DetailsAutoSaveIntervalSeconds,
-            BoldHighPriority = settings.BoldHighPriority,
-            ZoomPercent = settings.ZoomPercent
-        };
+        Settings = settings.Copy();
         _preview = preview;
         InitializeComponent();
         SetControls();
@@ -263,7 +252,12 @@ public partial class SettingsWindow : Window
 
     void Reset_Click(object sender, RoutedEventArgs e)
     {
-        Settings = new() { RecentColors = Settings.RecentColors, WindowBackgroundColors = Settings.WindowBackgroundColors };
+        Settings = new()
+        {
+            RecentColors = Settings.RecentColors,
+            WindowBackgroundColors = Settings.WindowBackgroundColors,
+            TaskWindowModes = Settings.TaskWindowModes
+        };
         SetControls();
         _preview(Settings);
     }

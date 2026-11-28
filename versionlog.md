@@ -1,5 +1,10 @@
 # Version history
 
+## 2.12.0 — 2026-12-02
+
+- Show subtasks and details in one task window. Cycle through the text editor, Markdown preview, and subtasks only, with the selected mode remembered locally for each task.
+- Grow the window as subtasks are added and scroll the list when it reaches its row or screen-height limit.
+
 ## 2.11.0 — 2026-11-20
 
 - Add an MD toggle in the details header for a selectable Markdown preview, including tables and task checkboxes. Preserve the original text for editing, copying, storage, and sync.

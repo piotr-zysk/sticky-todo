@@ -28,6 +28,7 @@ static partial class Program
             CheckDetailsCopy();
             CheckMarkdownRendering();
             CheckMarkdownWindow();
+            CheckTaskWindowModes();
             CheckDetailsIndicatorsAndSettings();
             CheckDetailsFileFailures();
             CheckTaskStorageMigration();
@@ -557,7 +558,8 @@ static partial class Program
             var task = tasks[0];
             open.Invoke(main, new object[] { task });
             var note = windows[task.Id];
-            Check(note.ResizeMode == ResizeMode.CanResize && note.MinWidth == 240 && note.MinHeight == 180, "notes support resizing with minimum dimensions");
+            Check(note.ResizeMode == ResizeMode.CanResize && note.MinWidth == 320 && note.MinHeight >= 180,
+                  "combined notes support resizing with room for the list and the editor");
             open.Invoke(main, new object[] { task });
             Check(windows.Count == 0 && !note.IsVisible, "clicking the same task again closes its window");
             open.Invoke(main, new object[] { task });

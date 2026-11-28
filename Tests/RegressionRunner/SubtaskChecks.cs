@@ -188,8 +188,7 @@ static partial class Program
             var root = MainTasks(main).Single();
             Invoke<object?>(main, "OpenDetails", root);
             var note = Notes(main)[root.Id];
-            var listSwitchIcon = Find<System.Windows.Shapes.Path>(note, "ViewIcon");
-            var emptyListGeometry = listSwitchIcon.Data.ToString();
+            var view = Find<TaskListControl>(note, "ChildView");
             Check(Grid.GetColumn(Find<Button>(note, "CopyButton")) < Grid.GetColumn(Find<Button>(note, "ViewButton")),
                   "text header places Copy before the list switch");
             var originalYaml = File.ReadAllText(Storage.TasksPath);
@@ -197,47 +196,33 @@ static partial class Program
             editor.Text = "Pending parent text";
             var width = note.Width;
             var height = note.Height;
-            Find<Button>(note, "ViewButton").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            CycleTaskWindow(note);
+            CycleTaskWindow(note);
             PumpDispatcher(TimeSpan.FromMilliseconds(20));
-            Check(note.IsListView && !root.HasSubtasks && root.UpdatedAt == Baseline &&
+            Check(view.IsVisible && !editor.IsVisible && !root.HasSubtasks && root.UpdatedAt == Baseline &&
                   File.ReadAllText(Storage.TasksPath) == originalYaml && !File.Exists(Storage.DetailsPath(root.Id)),
                   "opening an empty child list creates no list, text write or timestamp change");
-            Check(note.SizeToContent == SizeToContent.Height && Find<Button>(note, "CopyButton").Visibility == Visibility.Collapsed,
-                  "list view sizes to its contents and hides text copying");
-            var textSwitchIcon = Find<System.Windows.Shapes.Path>(note, "TextViewIcon");
-            var populatedTextGeometry = textSwitchIcon.Data.ToString();
-            Check(textSwitchIcon.Visibility == Visibility.Visible && listSwitchIcon.Visibility == Visibility.Collapsed,
-                  "list view shows the text-target icon");
-            editor.Text = " \t\r\n";
-            PumpDispatcher(TimeSpan.FromMilliseconds(10));
-            Check(textSwitchIcon.Data.ToString() != populatedTextGeometry && !root.HasDetails,
-                  "text-target icon changes immediately for unsaved whitespace-only text");
-            editor.Text = "Pending parent text";
-            PumpDispatcher(TimeSpan.FromMilliseconds(10));
-            Check(textSwitchIcon.Data.ToString() == populatedTextGeometry && root.UpdatedAt == Baseline &&
-                  !File.Exists(Storage.DetailsPath(root.Id)), "restoring unsaved text restores the populated icon without saving");
-            Find<Button>(note, "ViewButton").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            CycleTaskWindow(note);
             Check(editor.Text == "Pending parent text" && note.Width == width && note.Height == height,
                   "switching back restores editor text and dimensions");
-            Find<Button>(note, "ViewButton").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            var view = Find<TaskListControl>(note, "ChildView");
+            CycleTaskWindow(note);
+            CycleTaskWindow(note);
             Check(Math.Abs(view.ActualWidth - (note.ActualWidth - 2)) < 2,
                   "child-list view fills the window width without an empty trailing strip");
             var listWidth = note.Width;
-            ApplySettings(main, new AppearanceSettings { DetailsAutoSaveIntervalSeconds = 0, ItemDeleteRetentionSeconds = 30, ZoomPercent = 150 });
+            var zoomSettings = Storage.LoadSettings();
+            zoomSettings.ZoomPercent = 150;
+            ApplySettings(main, zoomSettings);
             PumpDispatcher(TimeSpan.FromMilliseconds(20));
             Check(Math.Abs(note.ActualWidth - Math.Min(listWidth * 1.5, SystemParameters.WorkArea.Width)) < 2,
                   "list view scales its width during live zoom rather than collapsing to its minimum width");
-            ApplySettings(main, new AppearanceSettings { DetailsAutoSaveIntervalSeconds = 0, ItemDeleteRetentionSeconds = 30 });
+            ApplySettings(main, Storage.LoadSettings());
             PumpDispatcher(TimeSpan.FromMilliseconds(20));
             Find<TextBox>(view, "NewTitle").Text = "Child";
             Invoke<object?>(view, "AddNew", true);
             var child = root.Children.Single();
             Check(child.ParentId == root.Id && child.DueDate == DateTime.Today && root.HasSubtasks &&
                   Find<ListBox>(view, "TaskList").Items.Count == 1, "shared add behavior creates a dated child on top");
-            PumpDispatcher(TimeSpan.FromMilliseconds(10));
-            Check(listSwitchIcon.Data.ToString() != emptyListGeometry,
-                  "adding the first child changes the list-target icon from empty to populated");
             root.Title = "Renamed parent";
             Check(note.Title == root.Title, "details title follows parent edits");
             var template = (DataTemplate)Find<TaskListControl>(main, "TaskView").FindResource("TaskTemplate");
@@ -257,7 +242,6 @@ static partial class Program
                   "a parent without text still shows only the list icon rather than a plus");
             root.HasDetails = true;
 
-            Find<Button>(note, "ViewButton").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             var parentContainer = (ListBoxItem)Find<ListBox>(main, "TaskList").ItemContainerGenerator.ContainerFromItem(root);
             var parentButton = VisualChild<Button>(parentContainer)!;
             parentButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -265,19 +249,19 @@ static partial class Program
                   "clicking the list icon again closes the existing text window and saves pending text");
             parentButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             note = Notes(main)[root.Id];
-            listSwitchIcon = Find<System.Windows.Shapes.Path>(note, "ViewIcon");
             editor = Find<TextBox>(note, "Editor");
             view = Find<TaskListControl>(note, "ChildView");
-            Check(note.IsListView && editor.Visibility == Visibility.Collapsed && view.Visibility == Visibility.Visible,
-                  "clicking the list icon opens a new window directly in subtask mode");
+            Check(!editor.IsVisible && !Find<FlowDocumentScrollViewer>(note, "MarkdownPreview").IsVisible && view.IsVisible,
+                  "clicking the list icon opens the remembered subtasks-only mode");
 
             Invoke<object?>(main, "OpenDetails", child);
             var childNote = Notes(main)[child.Id];
-            Check(!childNote.IsListView, "a task without children still opens text details");
+            Check(Find<TextBox>(childNote, "Editor").IsVisible, "an unconfigured child opens with its editor");
             Find<TextBox>(childNote, "Editor").Text = "Pending child text";
             var grandchild = new TaskItem { ParentId = child.Id, Title = "Grandchild" };
             Invoke<object?>(main, "AddTask", grandchild, false);
             Invoke<object?>(main, "Save");
+            CycleTaskWindow(childNote);
             PumpDispatcher(TimeSpan.FromMilliseconds(20));
             var childContainer = (ListBoxItem)Find<ListBox>(view, "TaskList").ItemContainerGenerator.ContainerFromItem(child);
             VisualChild<Button>(childContainer)!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -285,8 +269,9 @@ static partial class Program
                   "nested list icons toggle existing windows closed and save pending text");
             VisualChild<Button>(childContainer)!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             childNote = Notes(main)[child.Id];
-            Check(childNote.IsListView && Find<TextBox>(childNote, "Editor").Text == "Pending child text",
-                  "nested list icons reopen child lists with saved text");
+            Check(Find<FlowDocumentScrollViewer>(childNote, "MarkdownPreview").IsVisible &&
+                  Find<TextBox>(childNote, "Editor").Text == "Pending child text",
+                  "nested list icons reopen in the child's independent Markdown mode");
             int warnings = 0;
             SetCompletionAnswer(main, (_, count) => { warnings++; Check(count == 2, "confirmation counts unfinished descendants recursively"); return false; });
             var beforeCancel = root.UpdatedAt;
@@ -333,7 +318,8 @@ static partial class Program
             FinishOnDispatcher(syncing);
             root = MainTasks(main).Single();
             child = root.Children.Single();
-            Check(note.IsListView && childNote.Title == "Synced child" &&
+            Check(!Find<TextBox>(note, "Editor").IsVisible && Find<FlowDocumentScrollViewer>(childNote, "MarkdownPreview").IsVisible &&
+                  childNote.Title == "Synced child" &&
                   ReferenceEquals(Find<ListBox>(view, "TaskList").ItemsSource, root.Children),
                   "sync rebinds open child lists and nested details without changing view");
             child.IsDone = true;
@@ -345,12 +331,13 @@ static partial class Program
             PumpDispatcher(TimeSpan.FromMilliseconds(10));
             Check(Find<System.Windows.Shapes.Path>(row, "SubtasksIndicator").Visibility == Visibility.Collapsed &&
                   textIcon.Visibility == Visibility.Visible && plusIcon.Visibility == Visibility.Collapsed &&
-                  listSwitchIcon.Data.ToString() == emptyListGeometry &&
                   Storage.LoadSnapshot().Tasks.All(t => !t.CompletedAt.HasValue),
-                  "deleting the last child restores the text bubble and empty list-target icon without an archive entry");
+                  "deleting the last child restores the text bubble without an archive entry");
             note.Close();
             Invoke<object?>(main, "OpenDetails", root);
-            Check(!Notes(main)[root.Id].IsListView, "reopened details starts with text even after using a child list");
+            Check(!Find<TextBox>(Notes(main)[root.Id], "Editor").IsVisible &&
+                  !Find<FlowDocumentScrollViewer>(Notes(main)[root.Id], "MarkdownPreview").IsVisible,
+                  "the parent retains its mode after losing all children");
         }
         finally
         {

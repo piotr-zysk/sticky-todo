@@ -392,7 +392,6 @@ public partial class MainWindow : Window
             }
             var note = new DetailsWindow(task, session, this) { Owner = this, WindowStartupLocation = WindowStartupLocation.Manual };
             ApplyWindowAppearance(note, task);
-            if (task.HasSubtasks) note.ShowSubtasks();
             _detailsWindows.Add(task.Id, note);
             note.SetCompletionState(task.IsBlocked, task.IsDone);
             note.Closed += (_, _) => _detailsWindows.Remove(task.Id);
@@ -448,12 +447,6 @@ public partial class MainWindow : Window
     Size DetailsSize(DetailsWindow note)
     {
         if (note.ActualWidth > 0 && note.ActualHeight > 0) return new Size(note.ActualWidth, note.ActualHeight);
-        if (note.SizeToContent == SizeToContent.Height)
-        {
-            var area = WindowPlacement.WorkArea(this);
-            note.Measure(new Size(area.Width, area.Height));
-            return new Size(note.DesiredSize.Width, note.DesiredSize.Height);
-        }
         return new Size(note.Width, note.Height);
     }
 
@@ -541,6 +534,16 @@ public partial class MainWindow : Window
     {
         foreach (var note in _detailsWindows.Values)
             ApplyWindowAppearance(note, (TaskItem)note.DataContext);
+    }
+
+    internal void SaveTaskWindowMode(Guid id, TaskWindowMode mode)
+    {
+        var candidate = _settings.Copy();
+        var key = id.ToString("N");
+        if (mode == TaskWindowMode.Editor) candidate.TaskWindowModes.Remove(key);
+        else candidate.TaskWindowModes[key] = mode == TaskWindowMode.Markdown ? "markdown" : "subtasksOnly";
+        Storage.SaveSettings(candidate);
+        _settings.TaskWindowModes = candidate.TaskWindowModes;
     }
 
     internal void ShowWindowSettings(DetailsWindow owner, TaskItem task)

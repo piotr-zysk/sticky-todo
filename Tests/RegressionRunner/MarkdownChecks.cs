@@ -1,6 +1,7 @@
+using System.IO;
+using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Controls.Primitives;
 using System.Windows.Documents;
 using System.Windows.Media;
 using System.Windows.Navigation;
@@ -96,39 +97,43 @@ static partial class Program
             note.Show();
             PumpDispatcher(TimeSpan.FromMilliseconds(20));
             var editor = Find<TextBox>(note, "Editor");
-            var toggle = Find<ToggleButton>(note, "MarkdownButton");
             var preview = Find<FlowDocumentScrollViewer>(note, "MarkdownPreview");
-            Check(!note.IsMarkdownView && editor.Visibility == Visibility.Visible, "details opens in the standard editor");
+            var children = Find<TaskListControl>(note, "ChildView");
+            var icon = Find<System.Windows.Shapes.Path>(note, "ViewIcon");
+            var editorIcon = icon.Data;
+            Check(editor.IsVisible && children.IsVisible &&
+                  editor.TranslatePoint(new Point(), note).Y >= children.TranslatePoint(new Point(), note).Y + children.ActualHeight - 1,
+                  "details opens with subtasks above the standard editor");
             editor.SelectAll();
             editor.SelectedText = "# Unsaved heading\n\n**bold**";
             editor.Select(2, 7);
             var width = note.Width;
             var height = note.Height;
-            toggle.IsChecked = true;
-            toggle.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
-            Check(note.IsMarkdownView && preview.Visibility == Visibility.Visible && editor.Visibility == Visibility.Collapsed &&
+            CycleTaskWindow(note);
+            var markdownIcon = icon.Data;
+            Check(preview.IsVisible && children.IsVisible && !editor.IsVisible && !ReferenceEquals(editorIcon, markdownIcon) &&
                   MarkdownText(preview.Document).Contains("Unsaved heading"), "preview renders live unsaved source");
             Check(session.IsDirty && writes.Count == 0 && task.UpdatedAt == Baseline && note.Width == width && note.Height == height,
                   "preview does not save, timestamp, or resize the text window");
             Find<Button>(note, "CopyButton").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Check(Clipboard.GetText() == task.Title + "\n\n" + editor.Text, "preview Copy retains original Markdown source");
-            note.ShowSubtasks();
-            Check(toggle.Visibility == Visibility.Collapsed && preview.Visibility == Visibility.Collapsed, "subtasks hide Markdown controls");
-            Find<Button>(note, "ViewButton").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            Check(note.IsMarkdownView && preview.Visibility == Visibility.Visible, "subtask round trip restores Markdown mode");
-            toggle.IsChecked = false;
-            toggle.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            CycleTaskWindow(note);
+            Check(children.IsVisible && !preview.IsVisible && !editor.IsVisible && !Find<Button>(note, "CopyButton").IsVisible &&
+                  !ReferenceEquals(icon.Data, editorIcon) && !ReferenceEquals(icon.Data, markdownIcon) && note.Width == width && note.Height < height,
+                  "subtasks-only uses its own icon and fits the list");
+            CycleTaskWindow(note);
+            Check(note.Width == width && note.Height == height && editor.IsVisible && ReferenceEquals(icon.Data, editorIcon),
+                  "the cycle restores the editor and dimensions");
             Check(editor.SelectedText == "Unsaved" && editor.CanUndo && editor.Text.Contains("**bold**"),
                   "returning to standard mode preserves source, selection, and undo history");
             editor.Undo();
             Check(editor.Text == "Original", "source edits can still be undone after viewing Markdown");
             editor.Redo();
-            toggle.IsChecked = true;
-            toggle.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            CycleTaskWindow(note);
             note.Flush();
             var refreshed = new TaskItem { Id = task.Id, Title = "Remote title", UpdatedAt = Baseline.AddDays(1) };
             note.RefreshTask(refreshed, "## Remote heading");
-            Check(note.IsMarkdownView && MarkdownText(preview.Document).Contains("Remote heading") &&
+            Check(preview.IsVisible && MarkdownText(preview.Document).Contains("Remote heading") &&
                   !session.IsDirty && writes.Count == 1 && refreshed.UpdatedAt == Baseline.AddDays(1),
                   "sync refresh updates the preview and preserves mode without a local edit");
             note.ApplyAppearance(Brushes.Black, Brushes.Gray, Brushes.White, 0.8, 1.5);
@@ -136,13 +141,109 @@ static partial class Program
                   Find<DockPanel>(note, "RootPanel").LayoutTransform is ScaleTransform { ScaleX: 1.5 },
                   "Markdown preview receives appearance and zoom");
             note.SetCompletionState(true, false);
-            toggle.IsChecked = false;
-            toggle.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
-            Check(editor.IsReadOnly, "switching from preview preserves completion locking");
+            CycleTaskWindow(note);
+            CycleTaskWindow(note);
+            Check(editor.IsReadOnly && !children.IsEnabled, "switching from preview preserves completion locking");
         }
         finally { note.Close(); }
-        var reopened = new DetailsWindow(task, session);
-        try { Check(!reopened.IsMarkdownView, "reopening starts in standard mode even with a retained save session"); }
-        finally { reopened.Close(); }
     }
+
+    static void CycleTaskWindow(DetailsWindow note) =>
+        Find<Button>(note, "ViewButton").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+
+    static void CheckTaskWindowModes() => WithCleanStorage(() =>
+    {
+        var previous = Backup(Storage.SettingsPath);
+        var parent = new TaskItem { Title = "Parent with notes" };
+        var child = new TaskItem { Title = "Child with notes", ParentId = parent.Id };
+        parent.Children.Add(child);
+        var parentKey = parent.Id.ToString("N");
+        var childKey = child.Id.ToString("N");
+        MainWindow? main = null;
+        try
+        {
+            File.WriteAllText(Storage.SettingsPath, $"""
+                maxItemsToDisplay: 2
+                taskWindowModes:
+                  {parent.Id:D}: markdown
+                  {childKey}: unknown
+                  invalid-id: subtasksOnly
+                """);
+            var settings = Storage.LoadSettings();
+            Check(settings.MaxItemsToDisplay == 2 && settings.TaskWindowModes.Count == 1 &&
+                  settings.TaskWindowModes[parentKey] == "markdown", "invalid mode entries leave valid preferences and settings intact");
+            var copy = settings.Copy();
+            copy.TaskWindowModes.Clear();
+            Check(settings.TaskWindowModes.ContainsKey(parentKey), "settings copies own their mode preferences");
+            var dialog = new SettingsWindow(settings, _ => { });
+            try
+            {
+                Invoke<object?>(dialog, "Reset_Click", dialog, new RoutedEventArgs());
+                Check(dialog.Settings.TaskWindowModes.ContainsKey(parentKey), "Reset all preserves task window preferences");
+            }
+            finally { dialog.Close(); }
+
+            Storage.SaveTasks(new[] { parent });
+            main = new MainWindow(enableGoogle: false);
+            main.Show();
+            var root = MainTasks(main).Single();
+            Invoke<object?>(main, "OpenDetails", root);
+            Invoke<object?>(main, "OpenDetails", root.Children.Single());
+            var note = Notes(main)[root.Id];
+            var childNote = Notes(main)[child.Id];
+            Check(Find<FlowDocumentScrollViewer>(note, "MarkdownPreview").IsVisible && Find<TextBox>(childNote, "Editor").IsVisible,
+                  "a task uses its saved mode and an invalid child preference defaults to the editor");
+
+            var oldSettings = File.ReadAllText(Storage.SettingsPath);
+            var modeType = typeof(DetailsWindow).Assembly.GetType("StickyTodo.TaskWindowMode")!;
+            using (var locked = new FileStream(Storage.SettingsPath, FileMode.Open, FileAccess.Read, FileShare.None))
+                ExpectFailure<TargetInvocationException>(() => Invoke<object?>(main, "SaveTaskWindowMode", parent.Id,
+                    Enum.Parse(modeType, "SubtasksOnly")), "writing the mode while settings are locked");
+            Check(File.ReadAllText(Storage.SettingsPath) == oldSettings, "a failed mode save preserves the stored settings");
+            note.Close();
+            Invoke<object?>(main, "OpenDetails", root);
+            note = Notes(main)[root.Id];
+            Check(Find<FlowDocumentScrollViewer>(note, "MarkdownPreview").IsVisible, "a failed save preserves the in-memory preference");
+            CycleTaskWindow(note);
+            CycleTaskWindow(childNote);
+            var savedModes = Storage.LoadSettings().TaskWindowModes;
+            Check(savedModes[parentKey] == "subtasksOnly" && savedModes[childKey] == "markdown", "retry saves independent modes");
+
+            main.Close();
+            main = new MainWindow(enableGoogle: false);
+            main.Show();
+            root = MainTasks(main).Single();
+            Invoke<object?>(main, "OpenDetails", root);
+            Invoke<object?>(main, "OpenDetails", root.Children.Single());
+            note = Notes(main)[root.Id];
+            Check(!Find<FrameworkElement>(note, "DetailsPane").IsVisible &&
+                  Find<FlowDocumentScrollViewer>(Notes(main)[child.Id], "MarkdownPreview").IsVisible,
+                  "parent and child modes survive reopening the application");
+
+            CycleTaskWindow(note);
+            Check(Find<TextBox>(note, "Editor").IsVisible && !Storage.LoadSettings().TaskWindowModes.ContainsKey(parentKey),
+                  "returning to the editor clears only that task's saved preference");
+            PumpDispatcher(TimeSpan.FromMilliseconds(20));
+            var originalHeight = note.ActualHeight;
+            var list = Find<ListBox>(Find<TaskListControl>(note, "ChildView"), "TaskList");
+            root.Children.Add(new TaskItem { Title = "Second row", ParentId = root.Id });
+            PumpDispatcher(TimeSpan.FromMilliseconds(20));
+            Check(note.ActualHeight > originalHeight && list.ActualHeight > 24, "the combined window grows when more rows are shown");
+            var twoRowHeight = note.ActualHeight;
+            root.Children.Add(new TaskItem { Title = "Overflow row", ParentId = root.Id });
+            PumpDispatcher(TimeSpan.FromMilliseconds(20));
+            Check(note.ActualHeight == twoRowHeight && ScrollViewer.GetVerticalScrollBarVisibility(list) == ScrollBarVisibility.Auto,
+                  "rows beyond the display limit scroll within the list");
+            var add = Find<Button>(note, "AddChildButton");
+            add.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            PumpDispatcher(TimeSpan.FromMilliseconds(20));
+            Check(note.ActualHeight > twoRowHeight && Find<TextBox>(note, "Editor").ActualHeight > 0,
+                  "opening Add subtask grows the window while leaving the editor visible");
+        }
+        finally
+        {
+            main?.Close();
+            Restore(Storage.SettingsPath, previous);
+        }
+    });
 }

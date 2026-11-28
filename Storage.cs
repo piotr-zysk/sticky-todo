@@ -67,6 +67,7 @@ public static class Storage
         {
             var settings = Deser.Deserialize<AppearanceSettings>(File.ReadAllText(path)) ?? new();
             settings.WindowBackgroundColors = settings.WindowBackgroundColors;
+            settings.TaskWindowModes = settings.TaskWindowModes;
             return settings;
         }
         try

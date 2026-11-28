@@ -10,18 +10,23 @@ namespace StickyTodo;
 
 public partial class DetailsWindow : Window
 {
+    const double BaseMinWidth = 320, BaseMinHeight = 180;
+    static readonly Geometry EditorIcon = Geometry.Parse("M 2,12 L 3,8 10,1 14,5 7,12 Z M 8,3 L 12,7");
+    static readonly Geometry MarkdownIcon = Geometry.Parse("M 1,11 V 3 L 5,7 9,3 V 11 M 14,3 V 11 M 11,8 L 14,11 17,8");
+    static readonly Geometry SubtasksIcon = Geometry.Parse("M 0,1 H 2 V 3 H 0 Z M 5,2 H 14 M 0,6 H 2 V 8 H 0 Z M 5,7 H 14 M 0,11 H 2 V 13 H 0 Z M 5,12 H 14");
+
     readonly DetailsSaveSession _session;
     readonly MainWindow? _coordinator;
     readonly DispatcherTimer _saveTimer = new();
-    bool _replacing;
-    double _zoom = 1;
-    const double BaseMinWidth = 240, BaseMinHeight = 180;
+    bool _replacing, _sizeUpdatePending, _resizingHeight;
+    double _zoom = 1, _baseWidth = 800, _appliedWidth = double.NaN;
+    // Unzoomed height of the header and details, before adding the subtask list.
+    double _detailsHeight = 300;
+    double _listHeight;
     public bool IsSyncing { get; set; }
     public bool IsDocked { get; private set; } = true;
     public Action? PlacementRequested { get; set; }
-    public bool IsListView { get; private set; }
-    public bool IsMarkdownView => MarkdownButton.IsChecked == true;
-    double _textWidth = 800, _textHeight = 300, _listWidth = 800;
+    TaskWindowMode _mode;
 
     public DetailsWindow(TaskItem task, DetailsSaveSession session) : this(task, session, null) { }
 
@@ -31,7 +36,9 @@ public partial class DetailsWindow : Window
         DataContext = task;
         _coordinator = coordinator;
         SettingsButton.IsEnabled = coordinator != null;
+        AddChildButton.IsEnabled = coordinator != null;
         if (coordinator != null) ChildView.Configure(coordinator, task.Children, task.Id);
+        ChildView.PreferredHeightChanged += ScheduleSizeUpdate;
         _session = session;
         Editor.Text = session.Text;
         task.HasDetails = !string.IsNullOrWhiteSpace(session.Text);
@@ -46,7 +53,7 @@ public partial class DetailsWindow : Window
         PreviewKeyDown += (_, e) =>
         {
             if (e.Key != Key.Escape) return;
-            if (IsListView && ChildView.HasActiveEditor) return;
+            if (ChildView.IsKeyboardFocusWithin && ChildView.HasActiveEditor) return;
             e.Handled = true;
             Close();
         };
@@ -54,18 +61,32 @@ public partial class DetailsWindow : Window
         Closed += (_, _) => { _saveTimer.Stop(); ChildView.Detach(); };
         Loaded += (_, _) =>
         {
-            if (IsListView) ChildView.MoveFocus(new TraversalRequest(FocusNavigationDirection.First));
-            else FocusDetails();
+            UpdateWindowSize();
+            if (_mode == TaskWindowMode.SubtasksOnly)
+            {
+                if (!ChildView.MoveFocus(new TraversalRequest(FocusNavigationDirection.First))) ViewButton.Focus();
+            }
+            else if (_mode == TaskWindowMode.Markdown) MarkdownPreview.Focus();
+            else Editor.Focus();
         };
-        PreviewMouseDown += (_, e) => { if (IsListView) ChildView.Window_PreviewMouseDown(this, e); };
-        PreviewTextInput += (_, e) => { if (IsListView && ChildView.IsEnabled) ChildView.Window_PreviewTextInput(this, e); };
-        Deactivated += (_, _) => CommitTaskEdits();
-        SizeChanged += (_, _) =>
+        PreviewMouseDown += ChildView.Window_PreviewMouseDown;
+        PreviewTextInput += (_, e) =>
         {
-            if (IsListView && SizeToContent != SizeToContent.Height)
-                Dispatcher.BeginInvoke(() => { if (IsListView) SizeToContent = SizeToContent.Height; });
+            if (ChildView.IsKeyboardFocusWithin && ChildView.IsEnabled)
+                ChildView.Window_PreviewTextInput(this, e);
+        };
+        Deactivated += (_, _) => CommitTaskEdits();
+        SizeChanged += (_, e) =>
+        {
+            if (e.WidthChanged && Math.Abs(e.NewSize.Width - _appliedWidth) > 0.5)
+            {
+                _baseWidth = e.NewSize.Width / _zoom;
+                ScheduleSizeUpdate();
+            }
             if (IsDocked) PlacementRequested?.Invoke();
         };
+        LocationChanged += (_, _) => ScheduleSizeUpdate();
+        SetMode(coordinator?.Settings.GetTaskWindowMode(task.Id) ?? TaskWindowMode.Editor);
     }
 
     protected override void OnSourceInitialized(EventArgs e)
@@ -73,10 +94,22 @@ public partial class DetailsWindow : Window
         base.OnSourceInitialized(e);
         ((HwndSource)PresentationSource.FromVisual(this)).AddHook((IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled) =>
         {
-            if (!IsListView || msg != 0x0084) return IntPtr.Zero;
-            var x = PointFromScreen(new Point((short)((long)lParam & 0xFFFF), 0)).X;
-            handled = true;
-            return (IntPtr)(x < 5 ? 10 : x > ActualWidth - 5 ? 11 : 1);
+            const int WM_NCHITTEST = 0x0084, WM_SIZING = 0x0214, WM_EXITSIZEMOVE = 0x0232;
+            if (msg == WM_SIZING && _mode != TaskWindowMode.SubtasksOnly && (int)wParam is >= 3 and <= 8)
+                _resizingHeight = true;
+            if (msg == WM_EXITSIZEMOVE && _resizingHeight)
+            {
+                _resizingHeight = false;
+                _detailsHeight = Math.Max(BaseMinHeight, (Height - _listHeight) / _zoom);
+                ScheduleSizeUpdate();
+            }
+            if (msg == WM_NCHITTEST && _mode == TaskWindowMode.SubtasksOnly)
+            {
+                var x = PointFromScreen(new Point((short)((long)lParam & 0xFFFF), 0)).X;
+                handled = true;
+                return (IntPtr)(x < 5 ? 10 : x > ActualWidth - 5 ? 11 : 1);
+            }
+            return IntPtr.Zero;
         });
     }
 
@@ -92,7 +125,7 @@ public partial class DetailsWindow : Window
     {
         Editor.IsReadOnly = blocked;
         ChildView.IsEnabled = !blocked && !pending;
-        AddChildButton.IsEnabled = !blocked && !pending;
+        AddChildButton.IsEnabled = _coordinator != null && !blocked && !pending;
         SettingsButton.IsEnabled = _coordinator != null && !blocked && !pending;
     }
 
@@ -105,62 +138,47 @@ public partial class DetailsWindow : Window
 
     void AddChild_Click(object sender, RoutedEventArgs e) => ChildView.ToggleAddPanel();
 
-    public void ShowSubtasks()
-    {
-        if (!IsListView) View_Click(this, new RoutedEventArgs());
-    }
-
     void View_Click(object sender, RoutedEventArgs e)
     {
-        if (IsListView)
-        {
-            CommitTaskEdits();
-            _listWidth = Width;
-        }
-        else { _textWidth = Width; _textHeight = Height; }
-        IsListView = !IsListView;
-        SizeToContent = SizeToContent.Manual;
-        UpdateTextView();
-        ChildView.Visibility = IsListView ? Visibility.Visible : Visibility.Collapsed;
-        CopyButton.Visibility = IsListView ? Visibility.Collapsed : Visibility.Visible;
-        MarkdownButton.Visibility = IsListView ? Visibility.Collapsed : Visibility.Visible;
-        AddChildButton.Visibility = IsListView ? Visibility.Visible : Visibility.Collapsed;
-        RootPanel.Margin = IsListView ? new Thickness(0) : new Thickness(5);
-        HeaderBar.Height = IsListView ? 32 : 30;
-        ViewButton.ToolTip = IsListView ? "Show text details" : "Show subtasks";
-        AutomationProperties.SetName(ViewButton, (string)ViewButton.ToolTip);
-        ViewIcon.Visibility = IsListView ? Visibility.Collapsed : Visibility.Visible;
-        TextViewIcon.Visibility = IsListView ? Visibility.Visible : Visibility.Collapsed;
-        MinHeight = IsListView ? 0 : Zoom.Fit(BaseMinHeight, _zoom, SystemParameters.WorkArea.Height);
-        MinWidth = Zoom.Fit(IsListView ? 320 : BaseMinWidth, _zoom, SystemParameters.WorkArea.Width);
-        Width = Math.Min(SystemParameters.WorkArea.Width, Math.Max(MinWidth, IsListView ? _listWidth : _textWidth));
-        if (IsListView) SizeToContent = SizeToContent.Height;
-        else Height = Math.Min(SystemParameters.WorkArea.Height, _textHeight);
-        if (IsListView) ChildView.MoveFocus(new TraversalRequest(FocusNavigationDirection.First)); else FocusDetails();
-    }
-
-    void Markdown_Click(object sender, RoutedEventArgs e)
-    {
         e.Handled = true;
-        UpdateTextView();
-        FocusDetails();
+        if (IsSyncing) return;
+        var next = _mode switch
+        {
+            TaskWindowMode.Editor => TaskWindowMode.Markdown,
+            TaskWindowMode.Markdown => TaskWindowMode.SubtasksOnly,
+            _ => TaskWindowMode.Editor
+        };
+        try { _coordinator?.SaveTaskWindowMode(((TaskItem)DataContext).Id, next); }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, $"Could not remember the task window view.\n\n{ex.Message}", "Save failed", MessageBoxButton.OK, MessageBoxImage.Error);
+            return;
+        }
+        SetMode(next);
+        ViewButton.Focus();
     }
 
-    void UpdateTextView()
+    void SetMode(TaskWindowMode mode)
     {
-        Editor.Visibility = !IsListView && !IsMarkdownView ? Visibility.Visible : Visibility.Collapsed;
-        MarkdownPreview.Visibility = !IsListView && IsMarkdownView ? Visibility.Visible : Visibility.Collapsed;
-        MarkdownButton.ToolTip = IsMarkdownView ? "Show standard editor" : "Show Markdown preview";
-        if (!IsListView && IsMarkdownView) RenderMarkdown();
+        _mode = mode;
+        DetailsPane.Visibility = mode == TaskWindowMode.SubtasksOnly ? Visibility.Collapsed : Visibility.Visible;
+        Editor.Visibility = mode == TaskWindowMode.Editor ? Visibility.Visible : Visibility.Collapsed;
+        MarkdownPreview.Visibility = mode == TaskWindowMode.Markdown ? Visibility.Visible : Visibility.Collapsed;
+        CopyButton.Visibility = DetailsPane.Visibility;
+        var (icon, description) = mode switch
+        {
+            TaskWindowMode.Editor => (EditorIcon, "Text editor. Switch to Markdown preview"),
+            TaskWindowMode.Markdown => (MarkdownIcon, "Markdown preview. Switch to subtasks only"),
+            _ => (SubtasksIcon, "Subtasks only. Switch to text editor")
+        };
+        ViewIcon.Data = icon;
+        ViewButton.ToolTip = description;
+        AutomationProperties.SetName(ViewButton, description);
+        if (mode == TaskWindowMode.Markdown) RenderMarkdown();
+        UpdateWindowSize();
     }
 
     void RenderMarkdown() => MarkdownPreview.Document = MarkdownDetailsRenderer.Render(Editor.Text, Foreground);
-
-    void FocusDetails()
-    {
-        if (IsMarkdownView) MarkdownPreview.Focus();
-        else Editor.Focus();
-    }
 
     void SaveAndSchedule()
     {
@@ -191,7 +209,7 @@ public partial class DetailsWindow : Window
         _replacing = true;
         try { Editor.Text = text; }
         finally { _replacing = false; }
-        if (!IsListView && IsMarkdownView) RenderMarkdown();
+        if (_mode == TaskWindowMode.Markdown) RenderMarkdown();
     }
 
     public void DiscardAndClose()
@@ -226,31 +244,51 @@ public partial class DetailsWindow : Window
         Background = background;
         HeaderBar.Background = header;
         Foreground = foreground;
-        if (MarkdownPreview.Document != null) MarkdownPreview.Document.Foreground = foreground;
-        if (!IsListView && IsMarkdownView) RenderMarkdown();
+        if (_mode == TaskWindowMode.Markdown) RenderMarkdown();
         ChildView.ApplyAppearance(background, foreground, _coordinator?.Settings.BoldHighPriority ?? false);
         Opacity = opacity;
-        ApplyZoom(zoom);
+        if (zoom != _zoom)
+        {
+            _zoom = zoom;
+            Zoom.Apply(RootPanel, zoom);
+        }
+        UpdateWindowSize();
     }
 
-    void ApplyZoom(double zoom)
+    void ScheduleSizeUpdate()
     {
-        if (zoom == _zoom) return;
-        double ratio = zoom / _zoom;
-        _zoom = zoom;
-        if (IsListView) SizeToContent = SizeToContent.Manual;
-        Zoom.Apply(RootPanel, zoom);
-        var area = SystemParameters.WorkArea;
-        // Read the size before changing minimums: raising them resizes the window immediately.
-        double width = Zoom.Fit(Width, ratio, area.Width), height = Zoom.Fit(Height, ratio, area.Height);
-        _textWidth = Zoom.Fit(_textWidth, ratio, area.Width);
-        _textHeight = Zoom.Fit(_textHeight, ratio, area.Height);
-        _listWidth = Zoom.Fit(_listWidth, ratio, area.Width);
-        MinWidth = Zoom.Fit(IsListView ? 320 : BaseMinWidth, zoom, area.Width);
-        MinHeight = IsListView ? 0 : Zoom.Fit(BaseMinHeight, zoom, area.Height);
-        Width = Math.Max(MinWidth, width);
-        Height = Math.Max(MinHeight, height);
-        if (IsListView) SizeToContent = SizeToContent.Height;
+        if (_sizeUpdatePending) return;
+        _sizeUpdatePending = true;
+        Dispatcher.BeginInvoke(() =>
+        {
+            _sizeUpdatePending = false;
+            if (IsLoaded) UpdateWindowSize();
+        }, DispatcherPriority.Loaded);
+    }
+
+    void UpdateWindowSize()
+    {
+        var area = WindowPlacement.WorkArea(IsDocked && Owner != null ? Owner : this);
+        var borderWidth = BorderThickness.Left + BorderThickness.Right;
+        var borderHeight = BorderThickness.Top + BorderThickness.Bottom;
+        _appliedWidth = Zoom.Fit(Math.Max(BaseMinWidth, _baseWidth), _zoom, area.Width);
+        MinWidth = Zoom.Fit(BaseMinWidth, _zoom, area.Width);
+        MaxWidth = area.Width;
+        Width = _appliedWidth;
+        MaxHeight = area.Height;
+
+        var chromeHeight = HeaderBar.Height * _zoom + borderHeight;
+        var subtasksOnly = _mode == TaskWindowMode.SubtasksOnly;
+        var addHeight = ChildView.MeasureAddPanelHeight(Math.Max(0, Width - borderWidth) / _zoom);
+        var minimumBase = subtasksOnly ? chromeHeight : BaseMinHeight * _zoom;
+        var baseHeight = subtasksOnly ? chromeHeight : Math.Min(_detailsHeight * _zoom,
+            Math.Max(minimumBase, area.Height - (addHeight + TaskListControl.RowHeight) * _zoom));
+        var rowBudget = (area.Height - baseHeight) / _zoom - addHeight;
+        var rowsHeight = Math.Clamp(rowBudget, 0, ChildView.PreferredRowsHeight);
+        ChildView.SetRowsHeight(rowsHeight);
+        _listHeight = (addHeight + rowsHeight) * _zoom;
+        MinHeight = Math.Min(area.Height, minimumBase + _listHeight);
+        if (!_resizingHeight) Height = Math.Min(area.Height, baseHeight + _listHeight);
     }
 
     void Header_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)

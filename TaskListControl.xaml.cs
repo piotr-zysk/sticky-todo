@@ -11,6 +11,7 @@ namespace StickyTodo;
 
 public partial class TaskListControl : UserControl
 {
+    internal const double RowHeight = 24;
     ObservableCollection<TaskItem> _tasks = new();
     MainWindow? _coordinator;
     Guid? _parentId;
@@ -36,17 +37,35 @@ public partial class TaskListControl : UserControl
 
     public void Detach() => _tasks.CollectionChanged -= OnCollectionChanged;
     public bool HasActiveEditor => AddPanel.Visibility == Visibility.Visible || _tasks.Any(t => t.IsEditingTitle || t.IsEditingDue);
+    int MaxRows => _coordinator?.Settings.MaxItemsToDisplay ?? 10;
+    internal double PreferredRowsHeight => RowHeight * Math.Clamp(_tasks.Count, 1, MaxRows);
+    internal event Action? PreferredHeightChanged;
+
+    internal double MeasureAddPanelHeight(double width)
+    {
+        AddPanel.Measure(new Size(width, double.PositiveInfinity));
+        return AddPanel.DesiredSize.Height;
+    }
+
+    internal void SetRowsHeight(double height)
+    {
+        TaskList.Height = height;
+        ScrollViewer.SetVerticalScrollBarVisibility(TaskList,
+            _tasks.Count * RowHeight > height ? ScrollBarVisibility.Auto : ScrollBarVisibility.Hidden);
+    }
+
     void OnCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e) => UpdateListHeight();
     public void UpdateListHeight()
     {
-        var max = _coordinator?.Settings.MaxItemsToDisplay ?? 10;
+        if (_parentId.HasValue)
+        {
+            PreferredHeightChanged?.Invoke();
+            return;
+        }
         var zoom = (_coordinator?.Settings.ZoomPercent ?? 100) / 100.0;
         var availableRows = Math.Max(1, (int)((SystemParameters.WorkArea.Height / zoom - 34 -
-            (AddPanel.Visibility == Visibility.Visible ? AddPanel.ActualHeight : 0)) / 24));
-        max = Math.Min(max, availableRows);
-        TaskList.Height = 24 * Math.Clamp(_tasks.Count, 1, max);
-        ScrollViewer.SetVerticalScrollBarVisibility(TaskList,
-            _tasks.Count > max ? ScrollBarVisibility.Auto : ScrollBarVisibility.Hidden);
+            (AddPanel.Visibility == Visibility.Visible ? AddPanel.ActualHeight : 0)) / RowHeight));
+        SetRowsHeight(Math.Min(PreferredRowsHeight, availableRows * RowHeight));
     }
 
     public void ApplyAppearance(Brush background, Brush foreground, bool bold)
