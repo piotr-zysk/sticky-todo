@@ -558,7 +558,7 @@ static partial class Program
             var task = tasks[0];
             open.Invoke(main, new object[] { task });
             var note = windows[task.Id];
-            Check(note.ResizeMode == ResizeMode.CanResize && note.MinWidth == 320 && note.MinHeight >= 180,
+            Check(note.ResizeMode == ResizeMode.CanResize && note.MinWidth == 320 && note.MinHeight >= 100 && note.MinHeight < note.Height,
                   "combined notes support resizing with room for the list and the editor");
             open.Invoke(main, new object[] { task });
             Check(windows.Count == 0 && !note.IsVisible, "clicking the same task again closes its window");

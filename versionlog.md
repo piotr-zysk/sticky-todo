@@ -1,5 +1,15 @@
 # Version history
 
+## 2.13.1 — 2026-12-02
+
+- Grow the task window when the add-subtask form opens and give the subtask list less space first when the screen limits growth.
+
+## 2.13.0 — 2026-12-02
+
+- Remove the gap above details when there are no subtasks, and halve the default details height.
+- Start the add-subtask form by typing in an active subtasks-only window.
+- Include the nested subtask list between the title and details when copying.
+
 ## 2.12.0 — 2026-12-02
 
 - Show subtasks and details in one task window. Cycle through the text editor, Markdown preview, and subtasks only, with the selected mode remembered locally for each task.

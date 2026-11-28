@@ -20,7 +20,7 @@ static partial class Program
             note.Show();
             PumpDispatcher(TimeSpan.FromMilliseconds(10));
             var copyButton = Find<Button>(note, "CopyButton");
-            Check(System.Windows.Automation.AutomationProperties.GetName(copyButton) == "Copy task title and details",
+            Check(System.Windows.Automation.AutomationProperties.GetName(copyButton) == "Copy task title, subtasks, and details",
                 "copy button has an accessible name");
             var editor = Find<TextBox>(note, "Editor");
             editor.Text = "Unsaved Żółć ☁\nSecond line";
@@ -29,6 +29,18 @@ static partial class Program
                 "copy button puts the title and unsaved Unicode details on the clipboard");
             Check(session.IsDirty && writes.Count == 0 && task.UpdatedAt == originalTimestamp,
                 "copying unsaved details does not save or change the task timestamp");
+
+            var first = new TaskItem { Title = "First subtask", ParentId = task.Id };
+            first.Children.Add(new TaskItem { Title = "Nested subtask", ParentId = first.Id });
+            task.Children.Add(first);
+            task.Children.Add(new TaskItem { Title = "Second subtask", ParentId = task.Id });
+            copyButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Check(Clipboard.GetText(TextDataFormat.UnicodeText) ==
+                  $"{task.Title}\n\n- First subtask\n  - Nested subtask\n- Second subtask\n\n{editor.Text}",
+                  "copy exports the live subtask hierarchy in display order between the title and the details");
+            Check(session.IsDirty && writes.Count == 0 && task.UpdatedAt == originalTimestamp,
+                  "copying with subtasks leaves the edit pending and the timestamp unchanged");
+            task.Children.Clear();
 
             editor.Text = "";
             copyButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -185,9 +197,12 @@ static partial class Program
             Check(Storage.LoadSettings().DetailsAutoSaveIntervalSeconds == 0, "Cancel leaves persisted settings unchanged");
 
             double noteWidth = note.Width, noteHeight = note.Height;
+            double borderHeight = note.BorderThickness.Top + note.BorderThickness.Bottom;
             ApplySettings(main, new AppearanceSettings { DetailsAutoSaveIntervalSeconds = 0, ZoomPercent = 50 });
             Check(Find<DockPanel>(note, "RootPanel").LayoutTransform is System.Windows.Media.ScaleTransform { ScaleX: 0.5 } &&
-                  Math.Abs(note.Width - noteWidth / 2) < 1 && Math.Abs(note.Height - noteHeight / 2) < 1, "zoom propagates to open details windows");
+                  Math.Abs(note.Width - noteWidth / 2) < 1 &&
+                  Math.Abs(note.Height - ((noteHeight - borderHeight) / 2 + borderHeight)) < 1,
+                  "zoom scales the open details content inside the fixed window border");
             ApplySettings(main, new AppearanceSettings { DetailsAutoSaveIntervalSeconds = 0 });
             Check(Math.Abs(note.Width - noteWidth) < 1 && Math.Abs(note.Height - noteHeight) < 1, "details windows return to their size at 100%");
             editor.Text = "Saved on close";

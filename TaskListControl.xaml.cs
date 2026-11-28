@@ -38,8 +38,9 @@ public partial class TaskListControl : UserControl
     public void Detach() => _tasks.CollectionChanged -= OnCollectionChanged;
     public bool HasActiveEditor => AddPanel.Visibility == Visibility.Visible || _tasks.Any(t => t.IsEditingTitle || t.IsEditingDue);
     int MaxRows => _coordinator?.Settings.MaxItemsToDisplay ?? 10;
-    internal double PreferredRowsHeight => RowHeight * Math.Clamp(_tasks.Count, 1, MaxRows);
+    internal double PreferredRowsHeight => RowHeight * Math.Min(_tasks.Count, MaxRows);
     internal event Action? PreferredHeightChanged;
+    internal event Action? AddPanelVisibilityChanged;
 
     internal double MeasureAddPanelHeight(double width)
     {
@@ -49,6 +50,7 @@ public partial class TaskListControl : UserControl
 
     internal void SetRowsHeight(double height)
     {
+        TaskList.Visibility = height > 0 ? Visibility.Visible : Visibility.Collapsed;
         TaskList.Height = height;
         ScrollViewer.SetVerticalScrollBarVisibility(TaskList,
             _tasks.Count * RowHeight > height ? ScrollBarVisibility.Auto : ScrollBarVisibility.Hidden);
@@ -65,7 +67,7 @@ public partial class TaskListControl : UserControl
         var zoom = (_coordinator?.Settings.ZoomPercent ?? 100) / 100.0;
         var availableRows = Math.Max(1, (int)((SystemParameters.WorkArea.Height / zoom - 34 -
             (AddPanel.Visibility == Visibility.Visible ? AddPanel.ActualHeight : 0)) / RowHeight));
-        SetRowsHeight(Math.Min(PreferredRowsHeight, availableRows * RowHeight));
+        SetRowsHeight(Math.Clamp(PreferredRowsHeight, RowHeight, availableRows * RowHeight));
     }
 
     public void ApplyAppearance(Brush background, Brush foreground, bool bold)
@@ -154,8 +156,7 @@ public partial class TaskListControl : UserControl
     {
         if (Keyboard.FocusedElement is TextBox || FindAncestor<TextBox>(e.OriginalSource as DependencyObject) != null) return;
         if (string.IsNullOrEmpty(e.Text) || char.IsControl(e.Text[0])) return;
-        AddPanel.Visibility = Visibility.Visible;
-        NewTitle.Focus();
+        OpenAddPanel();
         NewTitle.Text = e.Text;
         NewTitle.CaretIndex = NewTitle.Text.Length;
         e.Handled = true;
@@ -240,7 +241,16 @@ public partial class TaskListControl : UserControl
     void AddToggle_Click(object sender, RoutedEventArgs e)
     {
         if (AddPanel.Visibility == Visibility.Visible) { CloseAddPanel(); return; }
-        AddPanel.Visibility = Visibility.Visible;
+        OpenAddPanel();
+    }
+
+    void OpenAddPanel()
+    {
+        if (AddPanel.Visibility != Visibility.Visible)
+        {
+            AddPanel.Visibility = Visibility.Visible;
+            AddPanelVisibilityChanged?.Invoke();
+        }
         NewTitle.Focus();
     }
 
@@ -252,6 +262,7 @@ public partial class TaskListControl : UserControl
         NewTime.Text = "";
         NewHigh.IsChecked = false;
         AddError.Visibility = Visibility.Collapsed;
+        AddPanelVisibilityChanged?.Invoke();
     }
 
     void AddCancel_Click(object sender, RoutedEventArgs e) => CloseAddPanel();

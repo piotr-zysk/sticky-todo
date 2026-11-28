@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Text;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Interop;
@@ -10,7 +11,7 @@ namespace StickyTodo;
 
 public partial class DetailsWindow : Window
 {
-    const double BaseMinWidth = 320, BaseMinHeight = 180;
+    const double BaseMinWidth = 320, MinDetailsHeight = 73;
     static readonly Geometry EditorIcon = Geometry.Parse("M 2,12 L 3,8 10,1 14,5 7,12 Z M 8,3 L 12,7");
     static readonly Geometry MarkdownIcon = Geometry.Parse("M 1,11 V 3 L 5,7 9,3 V 11 M 14,3 V 11 M 11,8 L 14,11 17,8");
     static readonly Geometry SubtasksIcon = Geometry.Parse("M 0,1 H 2 V 3 H 0 Z M 5,2 H 14 M 0,6 H 2 V 8 H 0 Z M 5,7 H 14 M 0,11 H 2 V 13 H 0 Z M 5,12 H 14");
@@ -20,9 +21,9 @@ public partial class DetailsWindow : Window
     readonly DispatcherTimer _saveTimer = new();
     bool _replacing, _sizeUpdatePending, _resizingHeight;
     double _zoom = 1, _baseWidth = 800, _appliedWidth = double.NaN;
-    // Unzoomed height of the header and details, before adding the subtask list.
-    double _detailsHeight = 300;
+    double _detailsHeight = 133;
     double _listHeight;
+    double HeaderAndBorderHeight => HeaderBar.Height * _zoom + BorderThickness.Top + BorderThickness.Bottom;
     public bool IsSyncing { get; set; }
     public bool IsDocked { get; private set; } = true;
     public Action? PlacementRequested { get; set; }
@@ -39,6 +40,7 @@ public partial class DetailsWindow : Window
         AddChildButton.IsEnabled = coordinator != null;
         if (coordinator != null) ChildView.Configure(coordinator, task.Children, task.Id);
         ChildView.PreferredHeightChanged += ScheduleSizeUpdate;
+        ChildView.AddPanelVisibilityChanged += UpdateWindowSize;
         _session = session;
         Editor.Text = session.Text;
         task.HasDetails = !string.IsNullOrWhiteSpace(session.Text);
@@ -72,7 +74,8 @@ public partial class DetailsWindow : Window
         PreviewMouseDown += ChildView.Window_PreviewMouseDown;
         PreviewTextInput += (_, e) =>
         {
-            if (ChildView.IsKeyboardFocusWithin && ChildView.IsEnabled)
+            if (_coordinator != null && ChildView.IsEnabled &&
+                (_mode == TaskWindowMode.SubtasksOnly || ChildView.IsKeyboardFocusWithin))
                 ChildView.Window_PreviewTextInput(this, e);
         };
         Deactivated += (_, _) => CommitTaskEdits();
@@ -100,7 +103,7 @@ public partial class DetailsWindow : Window
             if (msg == WM_EXITSIZEMOVE && _resizingHeight)
             {
                 _resizingHeight = false;
-                _detailsHeight = Math.Max(BaseMinHeight, (Height - _listHeight) / _zoom);
+                _detailsHeight = Math.Max(MinDetailsHeight, (Height - HeaderAndBorderHeight - _listHeight) / _zoom);
                 ScheduleSizeUpdate();
             }
             if (msg == WM_NCHITTEST && _mode == TaskWindowMode.SubtasksOnly)
@@ -232,7 +235,21 @@ public partial class DetailsWindow : Window
 
     void Copy_Click(object sender, RoutedEventArgs e)
     {
-        try { Clipboard.SetText($"{((TaskItem)DataContext).Title}\n\n{Editor.Text}", TextDataFormat.UnicodeText); }
+        var task = (TaskItem)DataContext;
+        var text = new StringBuilder(task.Title).Append("\n\n");
+        if (task.HasSubtasks)
+        {
+            var pending = new Stack<(TaskItem Task, int Depth)>();
+            foreach (var child in task.Children.Reverse()) pending.Push((child, 0));
+            while (pending.TryPop(out var item))
+            {
+                text.Append(' ', item.Depth * 2).Append("- ").Append(item.Task.Title).Append('\n');
+                foreach (var child in item.Task.Children.Reverse()) pending.Push((child, item.Depth + 1));
+            }
+            text.Append('\n');
+        }
+        text.Append(Editor.Text);
+        try { Clipboard.SetText(text.ToString(), TextDataFormat.UnicodeText); }
         catch (System.Runtime.InteropServices.ExternalException ex)
         {
             MessageBox.Show(this, $"Could not copy task details. Another application may be using the clipboard.\n\n{ex.Message}", "Copy failed", MessageBoxButton.OK, MessageBoxImage.Warning);
@@ -270,21 +287,23 @@ public partial class DetailsWindow : Window
     {
         var area = WindowPlacement.WorkArea(IsDocked && Owner != null ? Owner : this);
         var borderWidth = BorderThickness.Left + BorderThickness.Right;
-        var borderHeight = BorderThickness.Top + BorderThickness.Bottom;
         _appliedWidth = Zoom.Fit(Math.Max(BaseMinWidth, _baseWidth), _zoom, area.Width);
         MinWidth = Zoom.Fit(BaseMinWidth, _zoom, area.Width);
         MaxWidth = area.Width;
         Width = _appliedWidth;
         MaxHeight = area.Height;
 
-        var chromeHeight = HeaderBar.Height * _zoom + borderHeight;
+        var chromeHeight = HeaderAndBorderHeight;
         var subtasksOnly = _mode == TaskWindowMode.SubtasksOnly;
         var addHeight = ChildView.MeasureAddPanelHeight(Math.Max(0, Width - borderWidth) / _zoom);
-        var minimumBase = subtasksOnly ? chromeHeight : BaseMinHeight * _zoom;
-        var baseHeight = subtasksOnly ? chromeHeight : Math.Min(_detailsHeight * _zoom,
-            Math.Max(minimumBase, area.Height - (addHeight + TaskListControl.RowHeight) * _zoom));
+        var minimumBase = subtasksOnly ? chromeHeight : chromeHeight + MinDetailsHeight * _zoom;
+        var preferredRows = ChildView.PreferredRowsHeight;
+        // At the work-area limit, the add form can use the visible rows' space before taking space from details.
+        var reservedListHeight = addHeight > 0 ? addHeight : Math.Min(TaskListControl.RowHeight, preferredRows);
+        var baseHeight = subtasksOnly ? chromeHeight : Math.Min(chromeHeight + _detailsHeight * _zoom,
+            Math.Max(minimumBase, area.Height - reservedListHeight * _zoom));
         var rowBudget = (area.Height - baseHeight) / _zoom - addHeight;
-        var rowsHeight = Math.Clamp(rowBudget, 0, ChildView.PreferredRowsHeight);
+        var rowsHeight = Math.Clamp(rowBudget, 0, preferredRows);
         ChildView.SetRowsHeight(rowsHeight);
         _listHeight = (addHeight + rowsHeight) * _zoom;
         MinHeight = Math.Min(area.Height, minimumBase + _listHeight);

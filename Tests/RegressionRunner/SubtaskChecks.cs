@@ -4,6 +4,7 @@ using System.Reflection;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 using StickyTodo;
 
@@ -207,6 +208,19 @@ static partial class Program
                   "switching back restores editor text and dimensions");
             CycleTaskWindow(note);
             CycleTaskWindow(note);
+            var viewButton = Find<Button>(note, "ViewButton");
+            var typed = new TextCompositionEventArgs(Keyboard.PrimaryDevice,
+                new TextComposition(InputManager.Current, viewButton, "C"))
+            {
+                RoutedEvent = TextCompositionManager.PreviewTextInputEvent
+            };
+            viewButton.RaiseEvent(typed);
+            PumpDispatcher(TimeSpan.FromMilliseconds(20));
+            var newTitle = Find<TextBox>(view, "NewTitle");
+            Check(typed.Handled && newTitle.IsVisible && newTitle.Text == "C" && root.Children.Count == 0,
+                  "typing from the header in subtasks-only mode starts the add form even when the list is empty");
+            Find<Button>(note, "AddChildButton").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            PumpDispatcher(TimeSpan.FromMilliseconds(20));
             Check(Math.Abs(view.ActualWidth - (note.ActualWidth - 2)) < 2,
                   "child-list view fills the window width without an empty trailing strip");
             var listWidth = note.Width;

@@ -104,6 +104,12 @@ static partial class Program
             Check(editor.IsVisible && children.IsVisible &&
                   editor.TranslatePoint(new Point(), note).Y >= children.TranslatePoint(new Point(), note).Y + children.ActualHeight - 1,
                   "details opens with subtasks above the standard editor");
+            var header = Find<FrameworkElement>(note, "HeaderBar");
+            var pane = Find<FrameworkElement>(note, "DetailsPane");
+            Check(children.ActualHeight == 0 &&
+                  Math.Abs(pane.TranslatePoint(new Point(), note).Y - header.TranslatePoint(new Point(), note).Y - header.ActualHeight) < 1 &&
+                  Math.Abs(pane.ActualHeight + pane.Margin.Bottom - 133) < 1,
+                  "an empty list leaves the half-height details pane flush with the header");
             editor.SelectAll();
             editor.SelectedText = "# Unsaved heading\n\n**bold**";
             editor.Select(2, 7);
@@ -225,7 +231,8 @@ static partial class Program
                   "returning to the editor clears only that task's saved preference");
             PumpDispatcher(TimeSpan.FromMilliseconds(20));
             var originalHeight = note.ActualHeight;
-            var list = Find<ListBox>(Find<TaskListControl>(note, "ChildView"), "TaskList");
+            var childView = Find<TaskListControl>(note, "ChildView");
+            var list = Find<ListBox>(childView, "TaskList");
             root.Children.Add(new TaskItem { Title = "Second row", ParentId = root.Id });
             PumpDispatcher(TimeSpan.FromMilliseconds(20));
             Check(note.ActualHeight > originalHeight && list.ActualHeight > 24, "the combined window grows when more rows are shown");
@@ -235,10 +242,40 @@ static partial class Program
             Check(note.ActualHeight == twoRowHeight && ScrollViewer.GetVerticalScrollBarVisibility(list) == ScrollBarVisibility.Auto,
                   "rows beyond the display limit scroll within the list");
             var add = Find<Button>(note, "AddChildButton");
+            var details = Find<FrameworkElement>(note, "DetailsPane");
+            var detailsHeight = details.ActualHeight;
+            var addPanel = Find<FrameworkElement>(childView, "AddPanel");
+            add.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Check(note.Height > twoRowHeight, "opening Add subtask reserves the extra height immediately");
+            PumpDispatcher(TimeSpan.FromMilliseconds(20));
+            var formHeight = addPanel.ActualHeight;
+            Check(formHeight > 0 && Math.Abs(note.ActualHeight - twoRowHeight - formHeight) < 1 &&
+                  Math.Abs(details.ActualHeight - detailsHeight) < 1,
+                  "the window grows by the form's height without squeezing the details pane");
             add.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             PumpDispatcher(TimeSpan.FromMilliseconds(20));
-            Check(note.ActualHeight > twoRowHeight && Find<TextBox>(note, "Editor").ActualHeight > 0,
-                  "opening Add subtask grows the window while leaving the editor visible");
+            Check(Math.Abs(note.ActualHeight - twoRowHeight) < 1 && Math.Abs(details.ActualHeight - detailsHeight) < 1,
+                  "closing the form restores the previous window height");
+
+            var header = Find<FrameworkElement>(note, "HeaderBar");
+            var workArea = WindowPlacement.WorkArea(main);
+            var availableHeight = workArea.Height - header.ActualHeight - note.BorderThickness.Top - note.BorderThickness.Bottom;
+            var preferredDetails = availableHeight - formHeight - 12;
+            typeof(DetailsWindow).GetField("_detailsHeight", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(note, preferredDetails);
+            Invoke<object?>(note, "UpdateWindowSize");
+            CycleTaskWindow(note); // The same sizing rules also apply to the Markdown pane.
+            PumpDispatcher(TimeSpan.FromMilliseconds(20));
+            detailsHeight = details.ActualHeight;
+            twoRowHeight = note.ActualHeight;
+            add.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            PumpDispatcher(TimeSpan.FromMilliseconds(20));
+            Check(Math.Abs(note.ActualHeight - workArea.Height) < 1 && Math.Abs(details.ActualHeight - detailsHeight) < 1 &&
+                  Math.Abs(addPanel.ActualHeight - formHeight) < 1 && list.ActualHeight < 24,
+                  "at the screen limit, the list gives up rows before the Markdown pane loses height");
+            add.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            PumpDispatcher(TimeSpan.FromMilliseconds(20));
+            Check(Math.Abs(note.ActualHeight - twoRowHeight) < 1 && list.ActualHeight > 24,
+                  "closing the form restores the visible rows");
         }
         finally
         {
