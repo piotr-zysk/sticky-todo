@@ -212,6 +212,11 @@ public partial class TaskListControl : UserControl
         t.IsEditingDue = false;
     }
 
+    void DueToday_Click(object sender, RoutedEventArgs e)
+    {
+        if (ItemOf(sender) is { } t) t.EditDate = DateTime.Today;
+    }
+
     void NoTime_Click(object sender, RoutedEventArgs e)
     {
         if (ItemOf(sender) is not { } t) return;

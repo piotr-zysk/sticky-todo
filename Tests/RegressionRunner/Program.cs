@@ -389,6 +389,7 @@ static partial class Program
             Check((FontWeight)window.Resources["HighPriorityFontWeight"] == FontWeights.Bold,
                 "bold preference previews the high-priority font weight");
             CheckPriorityTemplate(window);
+            CheckDueTodayButton(window);
 
             preview.MaxItemsToDisplay = 1;
             preview.BoldHighPriority = false;
@@ -631,6 +632,24 @@ static partial class Program
             "high-priority titles have a conditional font-weight setter");
         Check(dueColumn.Width == GridLength.Auto && dueColumn.MinWidth == 0,
             "due column sizes to its content without a wide minimum");
+    }
+
+    static void CheckDueTodayButton(MainWindow window)
+    {
+        var template = (DataTemplate)Find<TaskListControl>(window, "TaskView").FindResource("TaskTemplate");
+        var root = (FrameworkElement)template.LoadContent();
+        Check(Find<Button>(root, "DueTodayButton").Content?.ToString() == "Today",
+            "existing task date picker includes a Today button");
+
+        var task = new TaskItem { Title = "Today button" };
+        task.EditDate = DateTime.Today.AddDays(2);
+        task.EditHour = 14;
+        task.EditMinute = 35;
+        var todayButton = Find<Button>(root, "DueTodayButton");
+        todayButton.DataContext = task;
+        todayButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Check(task.EditDate == DateTime.Today && task.EditHour == 14 && task.EditMinute == 35 && !task.IsEditingDue,
+            "Today changes the picker date while preserving the selected time and leaving the picker open");
     }
 
     static void PumpDispatcher(TimeSpan timeout)

@@ -449,6 +449,7 @@
                                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,6,0,0">
                                     <Button Content="No time" Style="{StaticResource PopupBtn}" Padding="10,2" Margin="0,0,6,0" Click="NoTime_Click"
                                             Tag="{Binding DataContext, RelativeSource={RelativeSource AncestorType=StackPanel}}"/>
+                                    <Button x:Name="DueTodayButton" Content="Today" Style="{StaticResource PopupBtn}" Padding="10,2" Margin="0,0,6,0" Click="DueToday_Click"/>
                                     <Button Content="Clear date" Style="{StaticResource PopupBtn}" Padding="10,2" Margin="0,0,6,0" Click="DueClear_Click"/>
                                     <Button Content="OK" Style="{StaticResource PopupBtn}" Padding="14,2" Click="DueOk_Click"/>
                                 </StackPanel>

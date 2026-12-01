@@ -1,5 +1,9 @@
 # Version history
 
+## 2.16.0 - 2026-12-01
+
+- Add a Today button to the existing task due date and time picker.
+
 ## 2.15.0 — 2026-12-01
 
 - Remember each task window's width and details pane height until the app closes.
