@@ -1,5 +1,9 @@
 # Version history
 
+## 2.13.4 — 2026-12-01
+
+- Start the task creation date picker week on Monday.
+
 ## 2.13.3 — 2026-11-28
 
 - Align the subtask and details scrollbars in task windows.
