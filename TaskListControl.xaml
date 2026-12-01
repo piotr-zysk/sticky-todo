@@ -484,8 +484,9 @@
         </DataTemplate>
     </UserControl.Resources>
     <DockPanel>
-        <Border x:Name="AddPanel" DockPanel.Dock="Top" Visibility="Collapsed" Padding="12" Background="#FFFFF7D9" TextElement.Foreground="#FF353225"
-                BorderBrush="#FFE0CE88" BorderThickness="0,0,0,1" PreviewKeyDown="AddPanel_PreviewKeyDown">
+        <Border x:Name="AddPanel" DockPanel.Dock="Top" Visibility="Collapsed" Padding="12"
+                Background="{DynamicResource AppBackground}" TextElement.Foreground="{DynamicResource TaskForeground}"
+                BorderBrush="{DynamicResource AppBackground}" BorderThickness="0,0,0,1" PreviewKeyDown="AddPanel_PreviewKeyDown">
             <StackPanel>
                 <TextBox x:Name="NewTitle" Height="32" TextChanged="NewTitle_TextChanged" AutomationProperties.Name="Task title"/>
                 <WrapPanel Margin="0,10,0,0">

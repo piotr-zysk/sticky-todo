@@ -3,6 +3,7 @@ using System.Reflection;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Documents;
 using System.Windows.Media;
 using StickyTodo;
 
@@ -68,6 +69,11 @@ static partial class Program
             Check(((SolidColorBrush)notes[root.Id].Foreground).Color == Colors.White &&
                   ((SolidColorBrush)Find<TaskListControl>(notes[root.Id], "ChildView").Resources["AppBackground"]).Color == Color.FromRgb(32, 32, 32),
                   "dark window colors update contrast and child-list popup resources");
+            var rootChildView = Find<TaskListControl>(notes[root.Id], "ChildView");
+            var addPanel = Find<Border>(rootChildView, "AddPanel");
+            Check(((SolidColorBrush)addPanel.Background).Color == Color.FromRgb(32, 32, 32) &&
+                  ((SolidColorBrush)TextElement.GetForeground(addPanel)).Color == Colors.White,
+                  "the embedded task form follows its task window background and foreground");
 
             void Edit(TaskItem task, Action<WindowColorSettingsWindow> action)
             {

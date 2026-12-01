@@ -1,5 +1,9 @@
 # Version history
 
+## 2.13.5 — 2026-12-01
+
+- Match the embedded task form background and foreground to its task window color.
+
 ## 2.13.4 — 2026-12-01
 
 - Start the task creation date picker week on Monday.
