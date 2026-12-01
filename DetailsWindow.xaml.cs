@@ -141,6 +141,14 @@ public partial class DetailsWindow : Window
 
     void AddChild_Click(object sender, RoutedEventArgs e) => ChildView.ToggleAddPanel();
 
+    internal void SetPasteState(bool visible, bool enabled)
+    {
+        PasteButton.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+        PasteButton.IsEnabled = enabled;
+    }
+
+    void Paste_Click(object sender, RoutedEventArgs e) => _coordinator?.PasteCutTask(this, (TaskItem)DataContext);
+
     void View_Click(object sender, RoutedEventArgs e)
     {
         e.Handled = true;

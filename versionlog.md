@@ -1,5 +1,9 @@
 # Version history
 
+## 2.14.0 — 2026-12-01
+
+- Move a task and its subtasks to the bottom of any valid list with Cut (to move) and the header Paste button.
+
 ## 2.13.5 — 2026-12-01
 
 - Match the embedded task form background and foreground to its task window color.

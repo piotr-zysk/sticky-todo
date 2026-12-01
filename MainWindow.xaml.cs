@@ -28,6 +28,7 @@ public partial class MainWindow : Window
     readonly GoogleConnection? _google;
     readonly Func<IDriveTransport>? _driveTransportFactory;
     bool _syncInProgress, _closeInProgress, _allowClose, _placingDetails, _detailsPlacementPending;
+    Guid? _cutTaskId;
     internal AppearanceSettings Settings => _settings;
     internal Func<TaskItem, int, bool>? CompletionConfirmation { get; set; }
     IEnumerable<TaskItem> AllTasks => TaskTree.Flatten(_tasks);
@@ -120,6 +121,87 @@ public partial class MainWindow : Window
         if (top) parent.Children.Insert(0, task); else parent.Children.Add(task);
     }
 
+    internal void CutTask(TaskItem task)
+    {
+        if (_syncInProgress || _closeInProgress || task.IsDone || task.IsBlocked || !AllTasks.Contains(task)) return;
+        _cutTaskId = task.Id;
+        UpdatePasteButtons();
+    }
+
+    void UpdatePasteButtons()
+    {
+        var task = _cutTaskId.HasValue ? AllTasks.FirstOrDefault(t => t.Id == _cutTaskId) : null;
+        _cutTaskId = task?.Id;
+        PasteButton.Visibility = task == null ? Visibility.Collapsed : Visibility.Visible;
+        PasteButton.IsEnabled = task is { IsDone: false, IsBlocked: false };
+        var subtree = task == null ? null : TaskTree.Flatten(new[] { task }).Select(t => t.Id).ToHashSet();
+        foreach (var note in _detailsWindows.Values)
+        {
+            var parent = (TaskItem)note.DataContext;
+            note.SetPasteState(task != null, PasteButton.IsEnabled && !parent.IsDone && !parent.IsBlocked &&
+                !subtree!.Contains(parent.Id));
+        }
+    }
+
+    void Paste_Click(object sender, RoutedEventArgs e) => PasteCutTask(this, null);
+
+    internal void PasteCutTask(Window owner, TaskItem? parent)
+    {
+        if (_syncInProgress || _closeInProgress || !_cutTaskId.HasValue) return;
+        var tasks = AllTasks.ToDictionary(t => t.Id);
+        if (!tasks.TryGetValue(_cutTaskId.Value, out var task) || task.IsDone || task.IsBlocked) return;
+        if (parent != null && (tasks.GetValueOrDefault(parent.Id) != parent || parent.IsDone || parent.IsBlocked ||
+            TaskTree.Flatten(new[] { task }).Contains(parent))) return;
+
+        var source = task.ParentId is { } id ? tasks[id].Children : _tasks;
+        var destination = parent?.Children ?? _tasks;
+        var oldIndex = source.IndexOf(task);
+        var sameList = source == destination;
+        var parentId = parent?.Id;
+        // Older descendants would be treated as stale by sync under a restored destination ancestor.
+        DateTimeOffset? destinationCutoff = null;
+        for (var ancestor = sameList ? null : parent; ancestor != null;
+             ancestor = ancestor.ParentId is { } ancestorId ? tasks[ancestorId] : null)
+        {
+            if (ancestor.SubtasksDeletedAt is { } cutoff && (destinationCutoff == null || cutoff > destinationCutoff))
+                destinationCutoff = cutoff;
+        }
+        HashSet<TaskItem> refreshedDescendants;
+        DateTimeOffset updatedAt;
+        try
+        {
+            CommitAllEdits();
+            var timestamp = destinationCutoff is { } cutoff && cutoff > task.UpdatedAt ? cutoff : task.UpdatedAt;
+            updatedAt = sameList ? timestamp : TaskItem.NextTimestamp(timestamp);
+            refreshedDescendants = destinationCutoff is { } barrier
+                ? TaskTree.Flatten(task.Children).Where(t => t.UpdatedAt <= barrier).ToHashSet()
+                : [];
+            if (!sameList || oldIndex != source.Count - 1)
+                Storage.SaveTaskMove(_tasks, task, parentId, updatedAt, refreshedDescendants);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(owner, $"Could not move the task. Please retry.\n\n{ex.Message}",
+                "Move failed", MessageBoxButton.OK, MessageBoxImage.Error);
+            return;
+        }
+
+        if (sameList)
+        {
+            if (oldIndex != source.Count - 1) source.Move(oldIndex, source.Count - 1);
+        }
+        else
+        {
+            source.RemoveAt(oldIndex);
+            task.ApplyMove(parentId, updatedAt);
+            foreach (var descendant in refreshedDescendants) descendant.UpdatedAt = updatedAt;
+            destination.Add(task);
+            RefreshWindowAppearance();
+        }
+        _cutTaskId = null;
+        RefreshCompletionLocks();
+    }
+
     bool ConfirmTaskCompletion(TaskItem task)
     {
         if (task.IsBlocked) return false;
@@ -150,6 +232,7 @@ public partial class MainWindow : Window
             else if (task.IsDone && task.RemoveTimer != null && !task.RemoveTimer.IsEnabled) task.RemoveTimer.Start();
             if (_detailsWindows.TryGetValue(task.Id, out var note)) note.SetCompletionState(blocked, task.IsDone);
         }
+        UpdatePasteButtons();
     }
 
     void Save() => Storage.SaveTasks(_tasks);
@@ -335,6 +418,7 @@ public partial class MainWindow : Window
             RootDock.IsEnabled = true;
             _syncInProgress = false;
             UpdateSyncStatus();
+            UpdatePasteButtons();
         }
     }
 
@@ -394,6 +478,7 @@ public partial class MainWindow : Window
             ApplyWindowAppearance(note, task);
             _detailsWindows.Add(task.Id, note);
             note.SetCompletionState(task.IsBlocked, task.IsDone);
+            UpdatePasteButtons();
             note.Closed += (_, _) => _detailsWindows.Remove(task.Id);
             note.PlacementRequested = ReplaceDockedDetails;
             note.Loaded += (_, _) => Dispatcher.BeginInvoke(ReplaceDockedDetails, DispatcherPriority.Loaded);

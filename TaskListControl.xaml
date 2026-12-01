@@ -265,6 +265,7 @@
             <Setter Property="Margin" Value="0"/>
             <Setter Property="Height" Value="24"/>
             <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            <EventSetter Event="Loaded" Handler="TaskRow_Loaded"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="ListBoxItem">

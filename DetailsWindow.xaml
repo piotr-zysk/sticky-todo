@@ -18,22 +18,37 @@
     </Window.Template>
     <DockPanel x:Name="RootPanel">
         <Grid x:Name="HeaderBar" DockPanel.Dock="Top" Height="32" MouseLeftButtonDown="Header_MouseLeftButtonDown">
-            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
             <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="7,0" FontWeight="SemiBold"/>
             <Button x:Name="AddChildButton" Grid.Column="1" Width="30" Content="+" Background="Transparent"
                     Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Window}}" BorderThickness="0" Cursor="Hand"
                     ToolTip="Add subtask" AutomationProperties.Name="Add subtask" Click="AddChild_Click"/>
-            <Button x:Name="CopyButton" Grid.Column="2" Width="30" Background="Transparent" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Window}}"
+            <Button x:Name="PasteButton" Grid.Column="2" Width="30" Visibility="Collapsed" Background="Transparent"
+                    Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Window}}"
+                    BorderThickness="0" Cursor="Hand" ToolTip="Paste task at the bottom"
+                    AutomationProperties.Name="Paste task at the bottom" Click="Paste_Click">
+                <Path Width="14" Height="14" Stretch="Uniform" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                      Data="M 4,3 H 1 V 14 H 12 V 3 H 9 M 4,1 H 9 V 5 H 4 Z M 4,8 H 9 M 4,11 H 9"/>
+            </Button>
+            <Button x:Name="CopyButton" Grid.Column="3" Width="30" Background="Transparent" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Window}}"
                     BorderThickness="0" Cursor="Hand" ToolTip="Copy title, subtasks, and details"
                     AutomationProperties.Name="Copy task title, subtasks, and details" Click="Copy_Click">
                 <Path Width="14" Height="14" Stretch="Uniform" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Window}}" StrokeThickness="1" Opacity="0.7"
                       Data="M 5,1 L 13,1 13,11 5,11 Z M 3,3 L 1,3 1,13 10,13 10,11"/>
             </Button>
-            <Button x:Name="ViewButton" Grid.Column="3" Width="30" Background="Transparent" BorderThickness="0" Cursor="Hand" Click="View_Click">
+            <Button x:Name="ViewButton" Grid.Column="4" Width="30" Background="Transparent" BorderThickness="0" Cursor="Hand" Click="View_Click">
                 <Path x:Name="ViewIcon" Width="16" Height="14" Stretch="Uniform" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Window}}"
                       StrokeThickness="1.2" Opacity="0.85"/>
             </Button>
-            <Button x:Name="SettingsButton" Grid.Column="4" Width="30" Background="Transparent" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Window}}"
+            <Button x:Name="SettingsButton" Grid.Column="5" Width="30" Background="Transparent" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Window}}"
                     BorderThickness="0" Cursor="Hand" ToolTip="Settings" AutomationProperties.Name="Settings" Click="Settings_Click">
                 <StackPanel VerticalAlignment="Center">
                     <StackPanel.RenderTransform>
@@ -47,7 +62,7 @@
                     <Ellipse Width="3" Height="3" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
                 </StackPanel>
             </Button>
-            <Button Grid.Column="5" Width="30" Content="&#x2715;" Background="Transparent" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Window}}"
+            <Button Grid.Column="6" Width="30" Content="&#x2715;" Background="Transparent" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Window}}"
                     BorderThickness="0" Cursor="Hand" ToolTip="Close details" AutomationProperties.Name="Close details" Click="Close_Click"/>
         </Grid>
         <local:TaskListControl x:Name="ChildView" DockPanel.Dock="Top" Margin="0,0,5,0"/>

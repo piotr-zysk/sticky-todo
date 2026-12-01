@@ -62,6 +62,11 @@
                 <Button x:Name="SyncButton" Style="{StaticResource FlatBtn}" Content="&#x21BB;" FontSize="19" Visibility="Collapsed"
                         ToolTip="Never synced" AutomationProperties.Name="Sync with Google Drive" Click="Sync_Click"/>
                 <Button Style="{StaticResource FlatBtn}" Content="+" FontWeight="Bold" ToolTip="Add task" Click="AddToggle_Click"/>
+                <Button x:Name="PasteButton" Style="{StaticResource FlatBtn}" Visibility="Collapsed"
+                        ToolTip="Paste task at the bottom" AutomationProperties.Name="Paste task at the bottom" Click="Paste_Click">
+                    <Path Width="14" Height="14" Stretch="Uniform" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                          Data="M 4,3 H 1 V 14 H 12 V 3 H 9 M 4,1 H 9 V 5 H 4 Z M 4,8 H 9 M 4,11 H 9"/>
+                </Button>
                 <Button Style="{StaticResource FlatBtn}" ToolTip="Settings" AutomationProperties.Name="Settings" Click="Settings_Click">
                     <StackPanel VerticalAlignment="Center">
                         <StackPanel.RenderTransform>

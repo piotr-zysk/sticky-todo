@@ -223,10 +223,31 @@ public static class Storage
         return t;
     }
 
-    public static void SaveTasks(IEnumerable<TaskItem> tasks) => WriteTransaction(new()
+    public static void SaveTasks(IEnumerable<TaskItem> tasks) =>
+        SaveActiveTasks(TaskTree.Flatten(tasks).Select(t => ToDto(t)));
+
+    static void SaveActiveTasks(IEnumerable<TaskDto> tasks) => WriteTransaction(new()
     {
-        ["tasks.yaml"] = Ser.Serialize(TaskTree.Flatten(tasks).Select(t => ToDto(t)).ToList())
+        ["tasks.yaml"] = Ser.Serialize(tasks.ToList())
     });
+
+    internal static void SaveTaskMove(IEnumerable<TaskItem> tasks, TaskItem task, Guid? parentId,
+        DateTimeOffset updatedAt, IReadOnlySet<TaskItem> refreshedDescendants)
+    {
+        var subtree = TaskTree.Flatten(new[] { task }).ToList();
+        var moved = subtree.ToHashSet();
+        var record = ToDto(task);
+        record.ParentId = parentId;
+        record.UpdatedAt = updatedAt;
+        // Appending the subtree's records makes its root the last sibling wherever it is attached.
+        SaveActiveTasks(TaskTree.Flatten(tasks).Where(t => !moved.Contains(t)).Select(t => ToDto(t))
+            .Append(record).Concat(subtree.Skip(1).Select(t =>
+            {
+                var descendant = ToDto(t);
+                if (refreshedDescendants.Contains(t)) descendant.UpdatedAt = updatedAt;
+                return descendant;
+            })));
+    }
 
     public static void Archive(TaskItem t)
     {

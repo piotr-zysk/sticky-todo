@@ -44,6 +44,7 @@ static partial class Program
             CheckSubtaskStorage();
             CheckSubtaskMerging();
             CheckSubtaskWindows();
+            CheckTaskMoves();
             CheckWindowColors();
             Console.WriteLine("All regression checks passed.");
             return 0;

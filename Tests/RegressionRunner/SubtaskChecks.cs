@@ -70,6 +70,116 @@ static partial class Program
               "an empty child collection has no persisted list representation");
     });
 
+    static void CheckTaskMoves() => WithCleanStorage(() =>
+    {
+        var settings = Backup(Storage.SettingsPath);
+        MainWindow? main = null;
+        try
+        {
+            Storage.SaveSettings(new AppearanceSettings { DetailsAutoSaveIntervalSeconds = 0 });
+            var task = new TaskItem { Title = "Move me", UpdatedAt = Baseline };
+            var child = new TaskItem { Title = "Child", ParentId = task.Id, UpdatedAt = Baseline };
+            var sibling = new TaskItem { Title = "Sibling", ParentId = task.Id, UpdatedAt = Baseline };
+            var target = new TaskItem { Title = "Destination", UpdatedAt = Baseline };
+            var existing = new TaskItem { Title = "Existing", ParentId = target.Id, UpdatedAt = Baseline };
+            task.Children.Add(child);
+            task.Children.Add(sibling);
+            target.Children.Add(existing);
+            Storage.SaveTasks(new[] { task, target });
+            Storage.SaveDetails(child.Id, "Saved note");
+            var beforeMove = Storage.LoadSnapshot();
+            main = new MainWindow(enableGoogle: false);
+            main.Show();
+            var roots = MainTasks(main);
+            task = roots[0];
+            target = roots[1];
+            child = task.Children[0];
+            existing = target.Children[0];
+            Invoke<object?>(main, "OpenDetails", task);
+            Invoke<object?>(main, "OpenDetails", child);
+            var taskWindow = Notes(main)[task.Id];
+            var childWindow = Notes(main)[child.Id];
+            var editor = Find<TextBox>(childWindow, "Editor");
+            editor.Text = "Pending note";
+            var mainPaste = Find<Button>(main, "PasteButton");
+            var taskPaste = Find<Button>(taskWindow, "PasteButton");
+            var childPaste = Find<Button>(childWindow, "PasteButton");
+            Check(mainPaste.Visibility == Visibility.Collapsed, "Paste starts hidden");
+
+            void Cut(Window window, TaskItem item)
+            {
+                var list = Find<ListBox>(window, "TaskList");
+                list.UpdateLayout();
+                var row = (ListBoxItem)list.ItemContainerGenerator.ContainerFromItem(item);
+                var menu = row.ContextMenu;
+                menu.PlacementTarget = row;
+                menu.IsOpen = true;
+                PumpDispatcher(TimeSpan.FromMilliseconds(40));
+                try
+                {
+                    var cut = (MenuItem)menu.Items[0];
+                    Check(Equals(cut.Header, "Cut (to move)") && cut.IsEnabled,
+                          "the row context menu offers Cut for an active task");
+                    cut.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+                }
+                finally { menu.IsOpen = false; }
+            }
+
+            Cut(main, task);
+            Check(roots.SequenceEqual(new[] { task, target }) && mainPaste.IsEnabled &&
+                  taskPaste.IsVisible && childPaste.IsVisible && !taskPaste.IsEnabled && !childPaste.IsEnabled,
+                  "cut leaves the task in place and shows Paste while blocking cyclic moves");
+            childPaste.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Check(roots[0] == task && mainPaste.IsVisible, "a cyclic paste leaves the remembered task available");
+            Invoke<object?>(main, "OpenDetails", target);
+            var targetWindow = Notes(main)[target.Id];
+            var targetPaste = Find<Button>(targetWindow, "PasteButton");
+            Check(targetPaste.IsVisible && targetPaste.IsEnabled, "windows opened after Cut can paste");
+            targetPaste.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Check(roots.SequenceEqual(new[] { target }) && target.Children.SequenceEqual(new[] { existing, task }) &&
+                  task.ParentId == target.Id && task.UpdatedAt > Baseline && child.ParentId == task.Id && child.UpdatedAt == Baseline,
+                  "paste appends the same subtree and timestamps the changed parent");
+            Check(mainPaste.Visibility == Visibility.Collapsed && taskPaste.Visibility == Visibility.Collapsed &&
+                  childPaste.Visibility == Visibility.Collapsed && targetPaste.Visibility == Visibility.Collapsed &&
+                  ReferenceEquals(Notes(main)[child.Id], childWindow) && editor.Text == "Pending note",
+                  "all Paste buttons disappear and the open descendant keeps its pending text");
+            var saved = Storage.LoadTasks().Single();
+            Check(saved.Children.Select(t => t.Id).SequenceEqual(new[] { existing.Id, task.Id }) &&
+                  saved.Children[1].Children.Select(t => t.Id).SequenceEqual(new[] { child.Id, sibling.Id }) &&
+                  Storage.LoadDetails(child.Id) == "Saved note", "disk retains destination order, descendants and saved details");
+            var merged = TaskMerge.Merge(beforeMove, Storage.LoadSnapshot());
+            Check(merged.Tasks.Single(t => t.Id == task.Id).ParentId == target.Id &&
+                  merged.Tasks.Single(t => t.Id == child.Id).ParentId == task.Id,
+                  "the changed parent wins against an older sync snapshot");
+
+            Cut(targetWindow, existing);
+            targetPaste.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Check(target.Children.SequenceEqual(new[] { task, existing }) && existing.UpdatedAt == Baseline &&
+                  Storage.LoadTasks().Single().Children.Last().Id == existing.Id, "same-list paste persists local sibling order");
+            Cut(targetWindow, task);
+            mainPaste.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Check(roots.SequenceEqual(new[] { target, task }) && task.ParentId == null && task.Children[0] == child,
+                  "the main header moves a subtask back to the bottom of the root list");
+            target.SubtasksDeletedAt = Baseline;
+            target.Touch();
+            existing.Touch();
+            Cut(main, task);
+            targetPaste.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            var movedSnapshot = Storage.LoadSnapshot();
+            merged = TaskMerge.Merge(movedSnapshot, movedSnapshot);
+            Check(child.UpdatedAt > Baseline && merged.Tasks.Any(t => t.Id == child.Id && t.ParentId == task.Id),
+                  "sync retains older descendants deliberately moved below an ancestor with deletion history");
+            childWindow.Close();
+            Check(Storage.LoadDetails(child.Id) == "Pending note", "the moved editor still saves through the original session");
+        }
+        finally
+        {
+            main?.Close();
+            PumpDispatcher(TimeSpan.FromMilliseconds(30));
+            Restore(Storage.SettingsPath, settings);
+        }
+    });
+
     static SyncTask ChildRecord(Guid id, Guid parentId, string title, int seconds = 0)
     {
         var task = Record(id, title, seconds);

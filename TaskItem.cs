@@ -9,7 +9,8 @@ namespace StickyTodo;
 public class TaskItem : INotifyPropertyChanged
 {
     public Guid Id { get; init; } = Guid.NewGuid();
-    public Guid? ParentId { get; init; }
+    Guid? _parentId;
+    public Guid? ParentId { get => _parentId; init => _parentId = value; }
     public DateTimeOffset? SubtasksDeletedAt { get; set; }
     public ObservableCollection<TaskItem> Children { get; } = new();
     public bool HasSubtasks => Children.Count != 0;
@@ -19,6 +20,11 @@ public class TaskItem : INotifyPropertyChanged
     public TaskItem() => Children.CollectionChanged += (_, _) => Raise(nameof(HasSubtasks));
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
     public void Touch() => UpdatedAt = NextTimestamp(UpdatedAt);
+    internal void ApplyMove(Guid? parentId, DateTimeOffset updatedAt)
+    {
+        _parentId = parentId;
+        UpdatedAt = updatedAt;
+    }
     public static DateTimeOffset NextTimestamp(DateTimeOffset previous)
     {
         var now = DateTimeOffset.UtcNow;

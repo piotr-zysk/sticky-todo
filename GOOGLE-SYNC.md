@@ -30,7 +30,7 @@ Google Drive contains a `StickyTodo` folder with a versioned `sticky-todo.json` 
 - Each task and subtask merges independently. A newer child edit can restore its deleted or completed ancestors using active records from the other computer; unrelated deleted siblings stay deleted. Without such a newer edit, ancestor completion deletes stale children, including children created offline before completion.
 - Restored ancestors retain a subtree-deletion timestamp so an older child from a third computer cannot return later. This bookkeeping history is preserved independently of title/text changes.
 
-Existing sibling order is retained locally, and newly imported siblings are appended. Appearance settings and reordering are local. Keep computer clocks correct because timestamps determine winners. Tasks independently created before sync have distinct IDs, even if their titles match.
+Existing sibling order is retained locally, and newly imported siblings are appended. Appearance settings and reordering within a list are local. Moving a task to another list updates its parent on the task record, so the new parent syncs by the same timestamp rule as other task edits. Keep computer clocks correct because timestamps determine winners. Tasks independently created before sync have distinct IDs, even if their titles match.
 
 StickyTodo 2.0 writes sync schema version 2 and can read the previous version 1 as main-list tasks. **Upgrade every syncing computer before syncing with 2.0.** Older app versions cannot read version 2; downgrading with hierarchical local data is unsupported. Unsupported future versions stop sync explicitly.
 

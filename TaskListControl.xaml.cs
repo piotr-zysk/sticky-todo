@@ -97,6 +97,23 @@ public partial class TaskListControl : UserControl
 
     static TaskItem? ItemOf(object sender) => (sender as FrameworkElement)?.DataContext as TaskItem;
 
+    void TaskRow_Loaded(object sender, RoutedEventArgs e)
+    {
+        var row = (ListBoxItem)sender;
+        if (row.ContextMenu != null) return;
+
+        var cut = new MenuItem { Header = "Cut (to move)" };
+        cut.Click += (_, _) =>
+        {
+            if (ItemOf(row) is { } task) _coordinator?.CutTask(task);
+        };
+        var menu = new ContextMenu();
+        menu.Items.Add(cut);
+        menu.Opened += (_, _) => cut.IsEnabled = _coordinator != null &&
+            ItemOf(row) is { IsDone: false, IsBlocked: false };
+        row.ContextMenu = menu;
+    }
+
     void Priority_Click(object sender, MouseButtonEventArgs e)
     {
         if (ItemOf(sender) is { } t) t.IsHigh = !t.IsHigh;
