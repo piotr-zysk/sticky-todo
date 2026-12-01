@@ -206,9 +206,22 @@ static partial class Program
                 ExpectFailure<TargetInvocationException>(() => Invoke<object?>(main, "SaveTaskWindowMode", parent.Id,
                     Enum.Parse(modeType, "SubtasksOnly")), "writing the mode while settings are locked");
             Check(File.ReadAllText(Storage.SettingsPath) == oldSettings, "a failed mode save preserves the stored settings");
+            PumpDispatcher(TimeSpan.FromMilliseconds(20));
+            var defaultWidth = note.ActualWidth;
+            var defaultHeight = note.ActualHeight;
+            note.Width = Math.Max(note.MinWidth, defaultWidth - 160);
+            typeof(DetailsWindow).GetField("_detailsHeight", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(note, 190d);
+            PumpDispatcher(TimeSpan.FromMilliseconds(20));
+            var resizedWidth = note.ActualWidth;
+            var resizedHeight = note.ActualHeight;
+            Check(resizedWidth < defaultWidth && resizedHeight > defaultHeight, "the task window has a custom size");
+            Find<Button>(note, "AddChildButton").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             note.Close();
             Invoke<object?>(main, "OpenDetails", root);
             note = Notes(main)[root.Id];
+            PumpDispatcher(TimeSpan.FromMilliseconds(20));
+            Check(Math.Abs(note.ActualWidth - resizedWidth) < 1 && Math.Abs(note.ActualHeight - resizedHeight) < 1 &&
+                  Math.Abs(childNote.ActualWidth - defaultWidth) < 1, "reopening restores that task's size without the temporary add form");
             Check(Find<FlowDocumentScrollViewer>(note, "MarkdownPreview").IsVisible, "a failed save preserves the in-memory preference");
             CycleTaskWindow(note);
             CycleTaskWindow(childNote);
@@ -230,6 +243,8 @@ static partial class Program
             Check(Find<TextBox>(note, "Editor").IsVisible && !Storage.LoadSettings().TaskWindowModes.ContainsKey(parentKey),
                   "returning to the editor clears only that task's saved preference");
             PumpDispatcher(TimeSpan.FromMilliseconds(20));
+            Check(Math.Abs(note.ActualWidth - defaultWidth) < 1 && Math.Abs(note.ActualHeight - defaultHeight) < 1,
+                  "a new app session restores the default task window size");
             var originalHeight = note.ActualHeight;
             var childView = Find<TaskListControl>(note, "ChildView");
             var list = Find<ListBox>(childView, "TaskList");

@@ -20,6 +20,7 @@ public partial class MainWindow : Window
     readonly ObservableCollection<TaskItem> _tasks = new();
     readonly Dictionary<Guid, DetailsWindow> _detailsWindows = new();
     readonly Dictionary<Guid, DetailsSaveSession> _detailsSessions = new();
+    readonly Dictionary<Guid, (double Width, double DetailsHeight)> _taskWindowSizes = new();
     AppearanceSettings _settings = new();
     readonly DispatcherTimer _overdueTimer = new() { Interval = TimeSpan.FromSeconds(30) };
     const double BaseMinWidth = 320;
@@ -479,7 +480,11 @@ public partial class MainWindow : Window
             _detailsWindows.Add(task.Id, note);
             note.SetCompletionState(task.IsBlocked, task.IsDone);
             UpdatePasteButtons();
-            note.Closed += (_, _) => _detailsWindows.Remove(task.Id);
+            note.Closed += (_, _) =>
+            {
+                _taskWindowSizes[task.Id] = note.PreferredSize;
+                _detailsWindows.Remove(task.Id);
+            };
             note.PlacementRequested = ReplaceDockedDetails;
             note.Loaded += (_, _) => Dispatcher.BeginInvoke(ReplaceDockedDetails, DispatcherPriority.Loaded);
             PlaceDetails(note);
@@ -490,6 +495,9 @@ public partial class MainWindow : Window
             MessageBox.Show(this, $"Could not open task details.\n\n{ex.Message}", "Details unavailable", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
+
+    internal (double Width, double DetailsHeight)? GetTaskWindowSize(Guid taskId) =>
+        _taskWindowSizes.TryGetValue(taskId, out var size) ? size : null;
 
     void ScheduleDetailsPlacement()
     {

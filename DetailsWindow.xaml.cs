@@ -24,6 +24,7 @@ public partial class DetailsWindow : Window
     double _detailsHeight = 133;
     double _listHeight;
     double HeaderAndBorderHeight => HeaderBar.Height * _zoom + BorderThickness.Top + BorderThickness.Bottom;
+    internal (double Width, double DetailsHeight) PreferredSize => (_baseWidth, _detailsHeight);
     public bool IsSyncing { get; set; }
     public bool IsDocked { get; private set; } = true;
     public Action? PlacementRequested { get; set; }
@@ -36,6 +37,8 @@ public partial class DetailsWindow : Window
         InitializeComponent();
         DataContext = task;
         _coordinator = coordinator;
+        if (coordinator?.GetTaskWindowSize(task.Id) is { } size)
+            (_baseWidth, _detailsHeight) = size;
         SettingsButton.IsEnabled = coordinator != null;
         AddChildButton.IsEnabled = coordinator != null;
         if (coordinator != null) ChildView.Configure(coordinator, task.Children, task.Id);

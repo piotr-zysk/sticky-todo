@@ -1,5 +1,9 @@
 # Version history
 
+## 2.15.0 — 2026-12-01
+
+- Remember each task window's width and details pane height until the app closes.
+
 ## 2.14.0 — 2026-12-01
 
 - Move a task and its subtasks to the bottom of any valid list with Cut (to move) and the header Paste button.
