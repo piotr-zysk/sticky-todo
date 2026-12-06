@@ -183,6 +183,7 @@ public partial class SettingsWindow : Window
         MaxItemsError.Visibility = validMaxItems ? Visibility.Collapsed : Visibility.Visible;
         AutoSaveIntervalError.Visibility = validAutoSave ? Visibility.Collapsed : Visibility.Visible;
         SaveButton.IsEnabled = validColor && validRetention && validMaxItems && validAutoSave;
+        SaveProfileButton.IsEnabled = SaveButton.IsEnabled;
     }
 
     void DefaultColor_Click(object sender, RoutedEventArgs e)
@@ -273,5 +274,43 @@ public partial class SettingsWindow : Window
             return;
         }
         DialogResult = true;
+    }
+
+    void SaveProfile_Click(object sender, RoutedEventArgs e) => EditProfile(save: true);
+
+    void LoadProfile_Click(object sender, RoutedEventArgs e) => EditProfile(save: false);
+
+    void EditProfile(bool save)
+    {
+        string caption = save ? "Save profile" : "Load profile";
+        try
+        {
+            var profiles = Storage.LoadSettingsProfiles();
+            if (!save && profiles.Count == 0)
+            {
+                MessageBox.Show(this, "No settings profiles have been saved.", caption, MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+
+            var dialog = new SettingsProfileWindow(profiles.Keys, save) { Owner = this };
+            if (dialog.ShowDialog() != true) return;
+
+            if (save)
+            {
+                Storage.SaveSettingsProfile(dialog.ProfileTitle, Settings, dialog.Overwrite);
+                return;
+            }
+
+            if (!Storage.LoadSettingsProfiles().TryGetValue(dialog.ProfileTitle, out var profile))
+                throw new System.IO.IOException($"The profile '{dialog.ProfileTitle}' no longer exists.");
+
+            profile?.ApplyTo(Settings);
+            SetControls();
+            _preview(Settings);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, ex.Message, caption, MessageBoxButton.OK, MessageBoxImage.Error);
+        }
     }
 }

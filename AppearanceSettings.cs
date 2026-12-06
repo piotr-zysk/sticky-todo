@@ -14,6 +14,7 @@ public class AppearanceSettings
 
     public string BackgroundColor { get; set; } = "#F9EDB5";
     public List<string> RecentColors { get; set; } = new();
+    public Dictionary<string, SettingsProfile?>? Profiles { get; set; }
     Dictionary<string, string> _taskWindowModes = new();
     public Dictionary<string, string> TaskWindowModes
     {
@@ -57,6 +58,7 @@ public class AppearanceSettings
         copy.RecentColors = ColorHelper.Sanitize(RecentColors);
         copy.WindowBackgroundColors = WindowBackgroundColors;
         copy.TaskWindowModes = TaskWindowModes;
+        copy.Profiles = Profiles == null ? null : new(Profiles);
         return copy;
     }
     public double Opacity { get; set; } = 1;

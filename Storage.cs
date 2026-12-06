@@ -59,18 +59,21 @@ public static class Storage
         File.Move(tmp, path, true);
     }
 
+    static string LegacySettingsPath => Path.Combine(Dir, "settings.yaml");
+
+    static AppearanceSettings ReadSettings(string path)
+    {
+        var settings = Deser.Deserialize<AppearanceSettings>(File.ReadAllText(path)) ?? new();
+        settings.WindowBackgroundColors = settings.WindowBackgroundColors;
+        settings.TaskWindowModes = settings.TaskWindowModes;
+        return settings;
+    }
+
     public static AppearanceSettings LoadSettings()
     {
-        static AppearanceSettings ReadSettings(string path)
-        {
-            var settings = Deser.Deserialize<AppearanceSettings>(File.ReadAllText(path)) ?? new();
-            settings.WindowBackgroundColors = settings.WindowBackgroundColors;
-            settings.TaskWindowModes = settings.TaskWindowModes;
-            return settings;
-        }
         try
         {
-            var legacyPath = Path.Combine(Dir, "settings.yaml");
+            var legacyPath = LegacySettingsPath;
             if (!File.Exists(SettingsPath) && File.Exists(legacyPath))
             {
                 try { File.Move(legacyPath, SettingsPath); }
@@ -85,10 +88,46 @@ public static class Storage
 
     public static void SaveSettings(AppearanceSettings settings)
     {
-        var tmp = SettingsPath + ".tmp";
-        File.WriteAllText(tmp, Ser.Serialize(settings));
-        File.Move(tmp, SettingsPath, true);
+        var saved = settings.Copy();
+        saved.RecentColors = settings.RecentColors;
+        saved.Profiles = LoadSettings().Profiles;
+        WriteSettings(saved);
     }
+
+    static AppearanceSettings ReadSettingsForProfiles()
+    {
+        if (File.Exists(SettingsPath)) return ReadSettings(SettingsPath);
+        if (File.Exists(LegacySettingsPath)) return ReadSettings(LegacySettingsPath);
+        return new();
+    }
+
+    public static IReadOnlyDictionary<string, SettingsProfile?> LoadSettingsProfiles() =>
+        ReadSettingsForProfiles().Profiles ?? new();
+
+    public static void SaveSettingsProfile(string title, AppearanceSettings settings, bool overwrite)
+    {
+        var saved = ReadSettingsForProfiles();
+        var profiles = saved.Profiles ??= new();
+        SettingsProfile? fields = null;
+        if (overwrite)
+        {
+            if (!profiles.TryGetValue(title, out fields))
+                throw new IOException($"The profile '{title}' no longer exists.");
+            fields ??= new();
+        }
+        else
+        {
+            title = title.Trim();
+            if (title.Length == 0) throw new ArgumentException("Enter a profile title.", nameof(title));
+            if (profiles.Keys.Contains(title, StringComparer.OrdinalIgnoreCase))
+                throw new IOException($"A profile titled '{title}' already exists. Select it to overwrite it.");
+        }
+
+        profiles[title] = SettingsProfile.Capture(settings, fields);
+        WriteSettings(saved);
+    }
+
+    static void WriteSettings(AppearanceSettings settings) => WriteText(SettingsPath, Ser.Serialize(settings));
 
     static readonly ISerializer Ser = new SerializerBuilder()
         .WithTypeConverter(new TimestampConverter())

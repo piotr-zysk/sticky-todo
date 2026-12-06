@@ -140,7 +140,11 @@
             <Button Content="Google setup instructions" Click="GoogleHelp_Click" HorizontalAlignment="Left" Padding="8,5"/>
         </StackPanel>
         <DockPanel Grid.Row="1" Grid.ColumnSpan="3" Margin="0,20,0,0">
-            <Button x:Name="ResetButton" Content="Reset all" Click="Reset_Click" Padding="10,5" DockPanel.Dock="Left"/>
+            <StackPanel Orientation="Horizontal" DockPanel.Dock="Left">
+                <Button x:Name="ResetButton" Content="Reset all" Click="Reset_Click" Padding="10,5"/>
+                <Button x:Name="SaveProfileButton" Content="Save profile" Click="SaveProfile_Click" Padding="10,5" Margin="8,0,0,0"/>
+                <Button x:Name="LoadProfileButton" Content="Load profile" Click="LoadProfile_Click" Padding="10,5" Margin="8,0,0,0"/>
+            </StackPanel>
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                 <Button Content="Cancel" IsCancel="True" Padding="12,5" Margin="8,0"/>
                 <Button x:Name="SaveButton" Content="Save" IsDefault="True" Click="Save_Click" Padding="12,5"/>

@@ -1,0 +1,20 @@
+<Window x:Class="StickyTodo.SettingsProfileWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        SizeToContent="Height" Width="360" ResizeMode="NoResize" WindowStartupLocation="CenterOwner"
+        ShowInTaskbar="False" Background="#FFFFFCF0" Foreground="#FF353225" FontFamily="Segoe UI" FontSize="13">
+    <StackPanel Margin="20">
+        <Label x:Name="ProfileLabel" Content="Profile" Target="{Binding ElementName=ProfileSelector}" Padding="0" Margin="0,0,0,5"/>
+        <ComboBox x:Name="ProfileSelector" SelectionChanged="Selection_Changed" MaxDropDownHeight="240"/>
+        <StackPanel x:Name="NewTitlePanel" Margin="0,12,0,0">
+            <Label Content="New profile title" Target="{Binding ElementName=NewTitle}" Padding="0" Margin="0,0,0,5"/>
+            <TextBox x:Name="NewTitle" TextChanged="Title_Changed" Padding="4"/>
+            <TextBlock x:Name="DuplicateTitle" Text="This title already exists. Select it above to overwrite it."
+                       Foreground="#FFB00020" TextWrapping="Wrap" Margin="0,5,0,0" Visibility="Collapsed"/>
+        </StackPanel>
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
+            <Button Content="Cancel" IsCancel="True" Padding="12,5" Margin="0,0,8,0"/>
+            <Button x:Name="ConfirmButton" IsDefault="True" Click="Confirm_Click" Padding="12,5"/>
+        </StackPanel>
+    </StackPanel>
+</Window>

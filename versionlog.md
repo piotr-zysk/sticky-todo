@@ -1,5 +1,9 @@
 # Version history
 
+## 3.1.0 — 2026-12-06
+
+- Save and load named appearance and behavior profiles from Settings. Removing a field from a profile in `_settings.yaml` keeps that setting out of future loads and overwrites.
+
 ## 3.0.0 — 2026-12-06
 
 - Save full task trees and notes in local weekly YAML archives whenever completion or Google sync removes an active task. Merge snapshots of the same tree within each week and keep prior weeks. Legacy archive files are left untouched and ignored.

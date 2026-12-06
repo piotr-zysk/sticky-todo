@@ -20,6 +20,7 @@ static partial class Program
             CheckSettingsDefaultsAndBounds();
             CheckSettingsPersistence();
             CheckSettingsDialog();
+            CheckSettingsProfiles();
             CheckDueTextFormatting();
             CheckAddTaskDates();
             WithCleanStorage(CheckTaskRenderingAndTimers);
