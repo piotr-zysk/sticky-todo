@@ -4,7 +4,7 @@
         xmlns:local="clr-namespace:StickyTodo"
         Title="{Binding Title}" Icon="app.ico" Width="800" MinWidth="320"
         WindowStyle="None" AllowsTransparency="True" ResizeMode="CanResize" Topmost="True"
-        BorderThickness="1" BorderBrush="#FFE0CE88" FontFamily="Segoe UI" FontSize="13">
+        BorderThickness="1" BorderBrush="Gray" FontFamily="Segoe UI" FontSize="13">
     <WindowChrome.WindowChrome>
         <WindowChrome CaptionHeight="0" ResizeBorderThickness="5" GlassFrameThickness="0" CornerRadius="0" UseAeroCaptionButtons="False"/>
     </WindowChrome.WindowChrome>

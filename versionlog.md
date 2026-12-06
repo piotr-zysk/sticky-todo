@@ -1,5 +1,9 @@
 # Version history
 
+## 3.1.1 — 2026-12-06
+
+- Use grey borders on the main window and task windows with all background colors.
+
 ## 3.1.0 — 2026-12-06
 
 - Save and load named appearance and behavior profiles from Settings. Removing a field from a profile in `_settings.yaml` keeps that setting out of future loads and overwrites.

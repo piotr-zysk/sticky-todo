@@ -7,7 +7,7 @@
         Title="Sticky Todo" Icon="app.ico" Width="800" SizeToContent="Height" MinWidth="320"
         Topmost="True" WindowStyle="None" AllowsTransparency="True" ResizeMode="CanResize"
         SizeChanged="Window_SizeChanged"
-        Background="#FFF9EDB5" BorderBrush="#FFE0CE88" BorderThickness="1"
+        Background="#FFF9EDB5" BorderBrush="Gray" BorderThickness="1"
         UseLayoutRounding="True" SnapsToDevicePixels="True"
         FontFamily="Segoe UI" FontSize="13" Foreground="#FF353225">
     <WindowChrome.WindowChrome>
