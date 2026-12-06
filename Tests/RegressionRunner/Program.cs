@@ -22,7 +22,7 @@ static partial class Program
             CheckSettingsDialog();
             CheckDueTextFormatting();
             CheckAddTaskDates();
-            CheckTaskRenderingAndTimers();
+            WithCleanStorage(CheckTaskRenderingAndTimers);
             CheckDetailsSaving();
             CheckConfigurableAutoSave();
             CheckDetailsCopy();
@@ -32,9 +32,10 @@ static partial class Program
             CheckDetailsIndicatorsAndSettings();
             CheckDetailsFileFailures();
             CheckTaskStorageMigration();
-            CheckDetailsWindows();
+            WithCleanStorage(CheckDetailsWindows);
             CheckDetailsPlacement();
             CheckSyncTimestampsAndStorage();
+            CheckSyncRemovalArchive();
             CheckTaskMerging();
             CheckSyncEngine();
             CheckSyncWindows();
@@ -130,7 +131,7 @@ static partial class Program
 
     static void CheckAddTaskDates()
     {
-        var paths = new[] { Storage.SettingsPath, Storage.TasksPath, Storage.ArchivePath };
+        var paths = new[] { Storage.SettingsPath, Storage.TasksPath };
         var backups = paths.Select(Backup).ToArray();
         MainWindow? window = null;
         try
@@ -363,7 +364,7 @@ static partial class Program
 
     static void CheckTaskRenderingAndTimers()
     {
-        var paths = new[] { Storage.SettingsPath, Storage.TasksPath, Storage.ArchivePath };
+        var paths = new[] { Storage.SettingsPath, Storage.TasksPath };
         var previousFiles = paths.Select(Backup).ToArray();
         MainWindow? window = null;
         try
@@ -497,7 +498,8 @@ static partial class Program
             File.WriteAllText(Path.Combine(root, "task-archive.yaml"), "[]");
             Storage.InitializeTaskStorage(root);
             Check(!File.Exists(Path.Combine(root, "tasks.yaml")) && File.Exists(Path.Combine(root, "tasks", "tasks.yaml")), "legacy tasks move to subfolder");
-            Check(File.Exists(Path.Combine(root, "tasks", "task-archive.yaml")), "archive moves to subfolder");
+            Check(File.ReadAllText(Path.Combine(root, "task-archive.yaml")) == "[]" &&
+                  !File.Exists(Path.Combine(root, "tasks", "task-archive.yaml")), "legacy archive is left in place");
             Storage.InitializeTaskStorage(root);
             File.WriteAllText(Path.Combine(root, "tasks.yaml"), "legacy");
             bool conflict = false;
@@ -537,7 +539,7 @@ static partial class Program
 
     static void CheckDetailsWindows()
     {
-        var paths = new[] { Storage.TasksPath, Storage.ArchivePath, Storage.SettingsPath };
+        var paths = new[] { Storage.TasksPath, Storage.SettingsPath };
         var backups = paths.Select(Backup).ToArray();
         var noteIds = new List<Guid>();
         MainWindow? main = null;

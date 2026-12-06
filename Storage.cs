@@ -29,7 +29,7 @@ public static class Storage
         : Path.GetDirectoryName(Environment.ProcessPath) ?? AppContext.BaseDirectory;
     public static readonly string TasksDirectory = Path.Combine(Dir, "tasks");
     public static readonly string TasksPath = Path.Combine(TasksDirectory, "tasks.yaml");
-    public static readonly string ArchivePath = Path.Combine(TasksDirectory, "task-archive.yaml");
+    public static readonly string CompletionsPath = Path.Combine(TasksDirectory, "task-completions.yaml");
     public static readonly string DeletionsPath = Path.Combine(TasksDirectory, "subtask-deletions.yaml");
     public static readonly string SettingsPath = Path.Combine(Dir, "_settings.yaml");
 
@@ -37,14 +37,12 @@ public static class Storage
     {
         var root = applicationDirectory ?? Dir;
         var destination = Path.Combine(root, "tasks");
-        var names = new[] { "tasks.yaml", "task-archive.yaml" };
-        foreach (var name in names)
-            if (File.Exists(Path.Combine(root, name)) && File.Exists(Path.Combine(destination, name)))
-                throw new IOException($"Both {Path.Combine(root, name)} and {Path.Combine(destination, name)} exist. Move one aside before restarting.");
+        var legacyTasks = Path.Combine(root, "tasks.yaml");
+        var activeTasks = Path.Combine(destination, "tasks.yaml");
+        if (File.Exists(legacyTasks) && File.Exists(activeTasks))
+            throw new IOException($"Both {legacyTasks} and {activeTasks} exist. Move one aside before restarting.");
         Directory.CreateDirectory(destination);
-        foreach (var name in names)
-            if (File.Exists(Path.Combine(root, name)))
-                File.Move(Path.Combine(root, name), Path.Combine(destination, name));
+        if (File.Exists(legacyTasks)) File.Move(legacyTasks, activeTasks);
         RecoverTransaction(destination);
     }
 
@@ -128,11 +126,6 @@ public static class Storage
         }
     }
 
-    static void Write(string path, List<TaskDto> list)
-    {
-        WriteText(path, Ser.Serialize(list));
-    }
-
     public static TaskDto ToDto(TaskItem t, DateTime? completed = null) => new()
     {
         Id = t.Id,
@@ -159,51 +152,31 @@ public static class Storage
 
     static void MigrateRecords()
     {
-        var writes = new Dictionary<string, string?>();
-        var all = new Dictionary<string, List<TaskDto>>();
-        foreach (var path in new[] { TasksPath, ArchivePath })
+        var records = Read(TasksPath);
+        var ids = new HashSet<Guid>();
+        bool changed = false;
+        var fileTime = File.Exists(TasksPath) ? new DateTimeOffset(File.GetLastWriteTimeUtc(TasksPath)) : DateTimeOffset.UnixEpoch;
+        foreach (var d in records)
         {
-            var ids = new HashSet<Guid>();
-            bool changed = false;
-            var records = Read(path);
-            all[path] = records;
-            var fileTime = File.Exists(path) ? new DateTimeOffset(File.GetLastWriteTimeUtc(path)) : DateTimeOffset.UnixEpoch;
-            foreach (var d in records)
+            if (d.Id == Guid.Empty || !ids.Add(d.Id))
             {
-                if (d.Id == Guid.Empty || !ids.Add(d.Id))
-                {
-                    d.Id = Guid.NewGuid();
-                    ids.Add(d.Id);
-                    changed = true;
-                }
-                if (d.UpdatedAt == default)
-                {
-                    var timestamp = fileTime;
-                    if (File.Exists(DetailsPath(d.Id)))
-                    {
-                        var detailsTime = new DateTimeOffset(File.GetLastWriteTimeUtc(DetailsPath(d.Id)));
-                        if (detailsTime > timestamp) timestamp = detailsTime;
-                    }
-                    if (d.CompletedAt is { } completed && new DateTimeOffset(completed.ToUniversalTime()) > timestamp)
-                        timestamp = new DateTimeOffset(completed.ToUniversalTime());
-                    d.UpdatedAt = timestamp;
-                    changed = true;
-                }
+                d.Id = Guid.NewGuid();
+                ids.Add(d.Id);
+                changed = true;
             }
-            if (changed) writes[Path.GetFileName(path)] = Ser.Serialize(records);
+            if (d.UpdatedAt != default) continue;
+            var timestamp = fileTime;
+            if (File.Exists(DetailsPath(d.Id)))
+            {
+                var detailsTime = new DateTimeOffset(File.GetLastWriteTimeUtc(DetailsPath(d.Id)));
+                if (detailsTime > timestamp) timestamp = detailsTime;
+            }
+            if (d.CompletedAt is { } completed && new DateTimeOffset(completed.ToUniversalTime()) > timestamp)
+                timestamp = new DateTimeOffset(completed.ToUniversalTime());
+            d.UpdatedAt = timestamp;
+            changed = true;
         }
-        // Older releases could be interrupted between archiving and removing the active record.
-        // Keep one identity and the latest version instead of inventing a second task.
-        var archivedById = all[ArchivePath].ToDictionary(t => t.Id);
-        foreach (var active in all[TasksPath].ToList())
-        {
-            if (!archivedById.TryGetValue(active.Id, out var archived)) continue;
-            if (archived.UpdatedAt >= active.UpdatedAt) all[TasksPath].Remove(active);
-            else all[ArchivePath].Remove(archived);
-            writes["tasks.yaml"] = Ser.Serialize(all[TasksPath]);
-            writes["task-archive.yaml"] = Ser.Serialize(all[ArchivePath]);
-        }
-        if (writes.Count > 0) WriteTransaction(writes);
+        if (changed) SaveActiveTasks(records);
     }
 
     public static TaskItem ToTask(TaskDto d)
@@ -249,41 +222,112 @@ public static class Storage
             })));
     }
 
-    public static void Archive(TaskItem t)
-    {
-        if (t.ParentId != null) throw new InvalidOperationException("Subtasks cannot be archived.");
-        var list = Read(ArchivePath);
-        if (list.All(item => item.Id != t.Id)) list.Add(ToDto(t, DateTime.Now));
-        Write(ArchivePath, list);
-    }
+    public static void CompleteTask(TaskItem task, IEnumerable<TaskItem> remaining) =>
+        CompleteTask(task, remaining, DateTimeOffset.Now);
 
-    public static void CompleteTask(TaskItem task, IEnumerable<TaskItem> remaining)
+    public static void CompleteTask(TaskItem task, IEnumerable<TaskItem> roots, DateTimeOffset removedAt,
+        Func<Guid, string?>? liveDetails = null)
     {
+        RecoverTransaction(TasksDirectory);
+        var active = TaskTree.Flatten(roots).Select(t => ToDto(t)).ToList();
+        if (active.All(t => t.Id != task.Id))
+            throw new InvalidOperationException("The completed task must belong to an active task tree.");
         var removed = TaskTree.Flatten(new[] { task }).ToList();
         var removedIds = removed.Select(t => t.Id).ToHashSet();
         var timestamp = TaskItem.NextTimestamp(removed.Max(t => t.UpdatedAt));
-        var archive = Read(ArchivePath).Where(t => t.Id != task.Id).ToList();
+        var writes = new Dictionary<string, string?>();
+        StageWeeklyArchive(writes, active, removedIds, removedAt, liveDetails);
         if (task.ParentId == null)
         {
-            var completed = ToDto(task, DateTime.UtcNow);
+            var completions = Read(CompletionsPath).Where(t => t.Id != task.Id).ToList();
+            var completed = ToDto(task, removedAt.UtcDateTime);
             completed.UpdatedAt = timestamp;
             completed.SubtasksDeletedAt = timestamp;
-            archive.Add(completed);
+            completions.Add(completed);
+            writes["task-completions.yaml"] = Ser.Serialize(completions);
         }
         var deletions = ReadDeletions().Where(d => !removedIds.Contains(d.Id)).ToList();
         deletions.AddRange(removed.Where(t => t.ParentId != null).Select(t => new TaskDeletion
         {
             Id = t.Id, ParentId = t.ParentId!.Value, DeletedAt = timestamp
         }));
-        var writes = new Dictionary<string, string?>
-        {
-            ["tasks.yaml"] = Ser.Serialize(TaskTree.Flatten(remaining).Where(t => !removedIds.Contains(t.Id)).Select(t => ToDto(t)).ToList()),
-            ["task-archive.yaml"] = Ser.Serialize(archive),
-            ["subtask-deletions.yaml"] = Ser.Serialize(deletions)
-        };
+        writes["tasks.yaml"] = Ser.Serialize(active.Where(t => !removedIds.Contains(t.Id)).ToList());
+        writes["subtask-deletions.yaml"] = Ser.Serialize(deletions);
         foreach (var item in removed) writes[$"{item.Id:N}.txt"] = null;
         WriteTransaction(writes);
         task.UpdatedAt = timestamp;
+    }
+
+    sealed class ArchivedTree
+    {
+        public Guid RootId { get; set; }
+        public List<ArchivedTask> Tasks { get; set; } = new();
+    }
+
+    sealed class ArchivedTask
+    {
+        public TaskDto Task { get; set; } = new();
+        public string Details { get; set; } = "";
+        public DateTimeOffset? RemovedAt { get; set; }
+    }
+
+    static void StageWeeklyArchive(Dictionary<string, string?> writes, List<TaskDto> active,
+        HashSet<Guid> removedIds, DateTimeOffset removedAt, Func<Guid, string?>? liveDetails = null)
+    {
+        if (removedIds.Count == 0) return;
+
+        var byId = active.ToDictionary(t => t.Id);
+        var affectedRoots = new HashSet<Guid>();
+        var affected = new HashSet<Guid>();
+        foreach (var id in removedIds)
+        {
+            var task = byId[id];
+            while (affected.Add(task.Id))
+            {
+                if (task.ParentId is not { } parentId)
+                {
+                    affectedRoots.Add(task.Id);
+                    break;
+                }
+                task = byId[parentId];
+            }
+        }
+
+        var monday = removedAt.Date.AddDays(-(((int)removedAt.DayOfWeek + 6) % 7));
+        var name = $"task-archive-{monday.ToString("yyyyMMdd", CultureInfo.InvariantCulture)}.yaml";
+        var path = Path.Combine(TasksDirectory, name);
+        var archive = File.Exists(path)
+            ? Deser.Deserialize<List<ArchivedTree>>(File.ReadAllText(path)) ?? throw new InvalidDataException($"Empty task archive: {path}")
+            : new();
+        var archivedByRoot = archive.ToDictionary(t => t.RootId);
+        var children = active.ToLookup(t => t.ParentId);
+        foreach (var root in children[null].Where(t => affectedRoots.Contains(t.Id)))
+        {
+            if (!archivedByRoot.TryGetValue(root.Id, out var tree))
+            {
+                tree = new ArchivedTree { RootId = root.Id };
+                archive.Add(tree);
+            }
+
+            var previous = tree.Tasks.ToDictionary(t => t.Task.Id);
+            var current = new List<ArchivedTask>();
+            var pending = new Stack<TaskDto>();
+            pending.Push(root);
+            while (pending.TryPop(out var task))
+            {
+                previous.Remove(task.Id, out var archived);
+                current.Add(new ArchivedTask
+                {
+                    Task = task,
+                    Details = liveDetails?.Invoke(task.Id) ?? LoadDetails(task.Id),
+                    RemovedAt = removedIds.Contains(task.Id) ? removedAt : archived?.RemovedAt
+                });
+                foreach (var child in children[task.Id].Reverse()) pending.Push(child);
+            }
+            current.AddRange(tree.Tasks.Where(t => previous.ContainsKey(t.Task.Id)));
+            tree.Tasks = current;
+        }
+        writes[name] = Ser.Serialize(archive);
     }
 
     static List<TaskDeletion> ReadDeletions()
@@ -316,7 +360,7 @@ public static class Storage
         MigrateRecords();
         var snapshot = new SyncSnapshot
         {
-            Tasks = Read(TasksPath).Concat(Read(ArchivePath)).Select(d => new SyncTask
+            Tasks = Read(TasksPath).Concat(Read(CompletionsPath)).Select(d => new SyncTask
             {
                 Id = d.Id, ParentId = d.ParentId, SubtasksDeletedAt = d.SubtasksDeletedAt, Title = d.Title, Due = d.Due, Priority = d.Priority,
                 CompletedAt = d.CompletedAt, UpdatedAt = d.UpdatedAt,
@@ -331,14 +375,16 @@ public static class Storage
     public static void ApplySnapshot(SyncSnapshot snapshot)
     {
         snapshot.Validate();
-        var writes = new Dictionary<string, string?>
-        {
-            ["tasks.yaml"] = Ser.Serialize(snapshot.Tasks.Where(t => !t.CompletedAt.HasValue).Select(Metadata).ToList()),
-            ["task-archive.yaml"] = Ser.Serialize(snapshot.Tasks.Where(t => t.CompletedAt.HasValue).Select(Metadata).ToList()),
-            ["subtask-deletions.yaml"] = Ser.Serialize(snapshot.Deletions)
-        };
+        RecoverTransaction(TasksDirectory);
+        var active = Read(TasksPath);
         var activeIds = snapshot.Tasks.Where(t => !t.CompletedAt.HasValue).Select(t => t.Id).ToHashSet();
-        foreach (var old in Read(TasksPath).Where(t => !activeIds.Contains(t.Id))) writes[$"{old.Id:N}.txt"] = null;
+        var removedIds = active.Where(t => !activeIds.Contains(t.Id)).Select(t => t.Id).ToHashSet();
+        var writes = new Dictionary<string, string?>();
+        StageWeeklyArchive(writes, active, removedIds, DateTimeOffset.Now);
+        writes["tasks.yaml"] = Ser.Serialize(snapshot.Tasks.Where(t => !t.CompletedAt.HasValue).Select(Metadata).ToList());
+        writes["task-completions.yaml"] = Ser.Serialize(snapshot.Tasks.Where(t => t.CompletedAt.HasValue).Select(Metadata).ToList());
+        writes["subtask-deletions.yaml"] = Ser.Serialize(snapshot.Deletions);
+        foreach (var id in removedIds) writes[$"{id:N}.txt"] = null;
         foreach (var deleted in snapshot.Deletions) writes[$"{deleted.Id:N}.txt"] = null;
         foreach (var task in snapshot.Tasks)
             writes[$"{task.Id:N}.txt"] = task.CompletedAt.HasValue ? null : task.Details;

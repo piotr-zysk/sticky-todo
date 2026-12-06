@@ -119,19 +119,56 @@ static partial class Program
         Check(Storage.LoadTasks().Single().Id == task.Id, "startup recovers an interrupted task transaction");
 
         task.IsDone = true;
-        Storage.CompleteTask(task, Array.Empty<TaskItem>());
+        Storage.CompleteTask(task, new[] { task });
         var completed = Storage.LoadSnapshot().Tasks.Single();
-        Check(completed.CompletedAt.HasValue && completed.Details == "" && !File.Exists(Storage.DetailsPath(task.Id)), "completion archives metadata and removes details");
+        Check(completed.CompletedAt.HasValue && completed.Details == "" && !File.Exists(Storage.DetailsPath(task.Id)), "completion keeps details out of the sync record");
 
         File.WriteAllText(Storage.TasksPath, "- title: Legacy\n");
-        File.WriteAllText(Storage.ArchivePath, "- title: Old completed\n  completedAt: 2024-01-01T12:00:00Z\n");
+        var legacyArchivePath = Path.Combine(Storage.TasksDirectory, "task-archive.yaml");
+        const string legacyArchive = "[invalid YAML";
+        File.WriteAllText(legacyArchivePath, legacyArchive);
         File.SetLastWriteTimeUtc(Storage.TasksPath, Baseline.UtcDateTime);
-        File.SetLastWriteTimeUtc(Storage.ArchivePath, Baseline.AddDays(-1).UtcDateTime);
         var migrated = Storage.LoadTasks().Single();
         Check(migrated.Id != Guid.Empty && migrated.UpdatedAt == Baseline, "legacy tasks get stable IDs and file-derived timestamps");
         Check(Storage.LoadTasks().Single().UpdatedAt == Baseline, "migration does not restamp tasks on subsequent loads");
-        var archived = Storage.LoadSnapshot().Tasks.Single(t => t.CompletedAt.HasValue);
-        Check(archived.Id != Guid.Empty && archived.UpdatedAt == Baseline.AddDays(-1), "legacy archives also migrate");
+        Check(Storage.LoadSnapshot().Tasks.Single(t => t.CompletedAt.HasValue).Id == task.Id &&
+              File.ReadAllText(legacyArchivePath) == legacyArchive && !File.Exists(legacyArchivePath + ".bad"),
+              "startup and sync ignore even unreadable legacy archives");
+    });
+
+    static void CheckSyncRemovalArchive() => WithCleanStorage(() =>
+    {
+        var root = new TaskItem { Title = "Before sync", UpdatedAt = Baseline };
+        var child = new TaskItem { ParentId = root.Id, Title = "Remotely completed child", UpdatedAt = Baseline };
+        var sibling = new TaskItem { ParentId = root.Id, Title = "Sibling stays active", UpdatedAt = Baseline };
+        root.Children.Add(child);
+        root.Children.Add(sibling);
+        Storage.SaveTasks(new[] { root });
+        Storage.SaveDetails(root.Id, "Local root note");
+        Storage.SaveDetails(child.Id, "Locally retained child note");
+        Storage.SaveDetails(sibling.Id, "Local sibling note");
+
+        var merged = Storage.LoadSnapshot();
+        merged.Tasks.RemoveAll(task => task.Id == child.Id);
+        var updatedRoot = merged.Tasks.Single(task => task.Id == root.Id);
+        updatedRoot.Title = "After sync";
+        updatedRoot.Details = "Remote root note";
+        updatedRoot.UpdatedAt = Baseline.AddSeconds(5);
+        merged.Deletions.Add(new TaskDeletion { Id = child.Id, ParentId = root.Id, DeletedAt = Baseline.AddSeconds(5) });
+        Storage.ApplySnapshot(merged);
+
+        var path = Directory.GetFiles(Storage.TasksDirectory, "task-archive-*.yaml").Single();
+        var archived = ReadArchivedTasks(path, root.Id);
+        var synced = Storage.LoadSnapshot();
+        Check(archived.Select(ArchivedId).SequenceEqual(new[] { root.Id, child.Id, sibling.Id }) &&
+              archived[0]["task"]["title"].ToString() == "Before sync" && archived[0]["details"].ToString() == "Local root note" &&
+              archived[1]["details"].ToString() == "Locally retained child note" && archived[2]["details"].ToString() == "Local sibling note" &&
+              synced.Tasks.Single(task => task.Id == root.Id).Details == "Remote root note" && synced.Tasks.All(task => task.Id != child.Id),
+              "sync archives the complete local tree before applying the remote deletion and edits");
+
+        var previousArchive = File.ReadAllText(path);
+        Storage.ApplySnapshot(merged);
+        Check(File.ReadAllText(path) == previousArchive, "reapplying a synced deletion does not write another archive snapshot");
     });
 
     static void CheckTaskMerging()

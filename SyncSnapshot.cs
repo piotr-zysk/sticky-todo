@@ -9,7 +9,7 @@ public sealed class SyncTask : TaskDto
     [JsonRequired] public string Details { get; set; } = "";
 }
 
-// Sync bookkeeping only: deleted subtask content is never retained.
+// Sync bookkeeping only. Task content lives in the separate local weekly archive.
 public sealed class TaskDeletion
 {
     [JsonRequired] public Guid Id { get; set; }

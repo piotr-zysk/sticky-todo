@@ -7,9 +7,22 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using StickyTodo;
+using YamlDotNet.RepresentationModel;
 
 static partial class Program
 {
+    static List<YamlMappingNode> ReadArchivedTasks(string path, Guid rootId)
+    {
+        using var reader = File.OpenText(path);
+        var yaml = new YamlStream();
+        yaml.Load(reader);
+        var trees = ((YamlSequenceNode)yaml.Documents.Single().RootNode).Children.Cast<YamlMappingNode>();
+        var tree = trees.Single(node => Guid.Parse(node["rootId"].ToString()) == rootId);
+        return ((YamlSequenceNode)tree["tasks"]).Children.Cast<YamlMappingNode>().ToList();
+    }
+
+    static Guid ArchivedId(YamlMappingNode node) => Guid.Parse(node["task"]["id"].ToString());
+
     static void CheckSubtaskStorage() => WithCleanStorage(() =>
     {
         if (string.Equals(Path.GetFileNameWithoutExtension(Environment.ProcessPath), "dotnet", StringComparison.OrdinalIgnoreCase))
@@ -19,13 +32,18 @@ static partial class Program
         var child = new TaskItem { ParentId = root.Id, Title = "Private child title", UpdatedAt = Baseline.AddSeconds(1) };
         var grandchild = new TaskItem { ParentId = child.Id, Title = "Grandchild", UpdatedAt = Baseline.AddSeconds(2) };
         var sibling = new TaskItem { ParentId = root.Id, Title = "Sibling", IsHigh = true, UpdatedAt = Baseline.AddSeconds(3) };
+        var moved = new TaskItem { ParentId = sibling.Id, Title = "Moved away from sibling" };
+        var friday = new DateTimeOffset(2027, 1, 1, 12, 0, 0, TimeSpan.FromHours(1));
+        var archivePath = Path.Combine(Storage.TasksDirectory, "task-archive-20261228.yaml");
         root.Children.Add(child);
         root.Children.Add(sibling);
         child.Children.Add(grandchild);
+        sibling.Children.Add(moved);
         sibling.SetDue(new DateTime(2027, 2, 3), new TimeSpan(9, 15, 0));
         Storage.SaveTasks(new[] { root });
         Storage.SaveDetails(child.Id, "Private text");
         Storage.SaveDetails(grandchild.Id, "Nested text");
+        Storage.SaveDetails(moved.Id, "Moved note");
         var loaded = Storage.LoadTasks().Single();
         Check(loaded.Id == root.Id && loaded.Children.Select(t => t.Id).SequenceEqual(new[] { child.Id, sibling.Id }) &&
               loaded.Children[0].Children.Single().Id == grandchild.Id, "recursive YAML preserves identities, parents and sibling order");
@@ -38,27 +56,69 @@ static partial class Program
 
         var previousYaml = File.ReadAllText(Storage.TasksPath);
         using (var locked = new FileStream(Storage.DetailsPath(grandchild.Id), FileMode.Open, FileAccess.Read, FileShare.Read))
-            ExpectStorageFailure(() => Storage.CompleteTask(root, new[] { root }));
+            ExpectStorageFailure(() => Storage.CompleteTask(root, new[] { root }, friday));
         Storage.InitializeTaskStorage();
-        Check(File.ReadAllText(Storage.TasksPath) == previousYaml && !File.Exists(Storage.ArchivePath) &&
+        Check(File.ReadAllText(Storage.TasksPath) == previousYaml && !File.Exists(archivePath) && !File.Exists(Storage.CompletionsPath) &&
               !File.Exists(Storage.DeletionsPath) && Storage.LoadDetails(child.Id) == "New private text" &&
               Storage.LoadDetails(grandchild.Id) == "Nested text", "failed recursive completion rolls back metadata, markers and text");
 
-        Storage.CompleteTask(child, new[] { root });
+        Storage.CompleteTask(child, new[] { root }, friday);
         root.Children.Remove(child);
         var snapshot = Storage.LoadSnapshot();
-        Check(snapshot.Tasks.Select(t => t.Id).ToHashSet().SetEquals(new[] { root.Id, sibling.Id }) &&
+        Check(snapshot.Tasks.Select(t => t.Id).ToHashSet().SetEquals(new[] { root.Id, sibling.Id, moved.Id }) &&
               snapshot.Tasks.All(t => !t.CompletedAt.HasValue) && snapshot.Deletions.Count == 2,
-              "completing a subtask deletes its tree without archiving it");
+              "completing a subtask syncs only its content-free deletion markers");
         Check(!File.Exists(Storage.DetailsPath(child.Id)) && !File.Exists(Storage.DetailsPath(grandchild.Id)) &&
               !File.ReadAllText(Storage.DeletionsPath).Contains("Private"), "deletion markers retain no task content");
 
-        Storage.CompleteTask(root, new[] { root });
+        var archived = ReadArchivedTasks(archivePath, root.Id);
+        Check(archived.Select(ArchivedId).SequenceEqual(new[] { root.Id, child.Id, grandchild.Id, sibling.Id, moved.Id }) &&
+              archived[1]["details"].ToString() == "New private text" && archived[2]["details"].ToString() == "Nested text" &&
+              archived[3]["task"]["due"].ToString() == "2027-02-03 09:15" &&
+              !archived[0].Children.ContainsKey(new YamlScalarNode("removedAt")),
+              "child completion saves the whole root tree, with notes, metadata and removal state");
+        var originalRemoval = archived[1]["removedAt"].ToString();
+        var archiveBeforeFailure = File.ReadAllText(archivePath);
+
+        root.Title = "Updated root";
+        sibling.Title = "Updated sibling";
+        // Reparent within the same tree before the next capture.
+        sibling.Children.Remove(moved);
+        Invoke<object?>(moved, "ApplyMove", root.Id, TaskItem.NextTimestamp(moved.UpdatedAt));
+        root.Children.Add(moved);
+        Storage.SaveTasks(new[] { root });
+        Storage.SaveDetails(sibling.Id, "Updated sibling note");
+
+        using (var locked = new FileStream(archivePath, FileMode.Open, FileAccess.Read, FileShare.Read))
+            ExpectStorageFailure(() => Storage.CompleteTask(sibling, new[] { root }, friday.AddDays(1)));
+        Check(File.ReadAllText(archivePath) == archiveBeforeFailure &&
+              Storage.LoadTasks().Single().Children.Any(t => t.Id == sibling.Id) &&
+              Storage.LoadDetails(sibling.Id) == "Updated sibling note",
+              "an unwritable weekly archive leaves the active tree and prior archive intact");
+
+        Storage.CompleteTask(sibling, new[] { root }, friday.AddDays(1));
+        root.Children.Remove(sibling);
+        Storage.CompleteTask(root, new[] { root }, friday.AddDays(2));
         snapshot = Storage.LoadSnapshot();
         Check(snapshot.Tasks.Count == 1 && snapshot.Tasks[0].Id == root.Id && snapshot.Tasks[0].CompletedAt.HasValue &&
-              snapshot.Deletions.Count == 3 && Storage.LoadTasks().Count == 0, "only the main-list task enters the archive");
-        Check(!File.ReadAllText(Storage.ArchivePath).Contains("Private") && !File.ReadAllText(Storage.ArchivePath).Contains("Sibling"),
-              "archived main task contains no descendant content");
+              snapshot.Tasks[0].Details == "" && snapshot.Deletions.Count == 4 && Storage.LoadTasks().Count == 0,
+              "only the completed root record and content-free child markers are available to sync");
+        archived = ReadArchivedTasks(archivePath, root.Id);
+        Check(archived.Select(ArchivedId).SequenceEqual(new[] { root.Id, moved.Id, sibling.Id, child.Id, grandchild.Id }) &&
+              archived[0]["task"]["title"].ToString() == "Updated root" &&
+              Guid.Parse(archived[1]["task"]["parentId"].ToString()) == root.Id &&
+              archived[1]["details"].ToString() == "Moved note" && archived[2]["details"].ToString() == "Updated sibling note" &&
+              archived[2]["task"]["title"].ToString() == "Updated sibling" &&
+              archived[3]["removedAt"].ToString() == originalRemoval,
+              "weekly merge refreshes present tasks and keeps previously removed descendants and their notes");
+
+        var sundayArchive = File.ReadAllText(archivePath);
+        var mondayTask = new TaskItem { Title = "Monday task" };
+        Storage.SaveTasks(new[] { mondayTask });
+        Storage.CompleteTask(mondayTask, new[] { mondayTask }, friday.AddDays(3));
+        Check(File.ReadAllText(archivePath) == sundayArchive &&
+              ReadArchivedTasks(Path.Combine(Storage.TasksDirectory, "task-archive-20270104.yaml"), mondayTask.Id).Count == 1,
+              "Monday starts a new weekly file and leaves the previous file unchanged");
 
         var restoredRoot = Record(root.Id, "Restored root", 10);
         restoredRoot.UpdatedAt = TaskItem.NextTimestamp(snapshot.Tasks[0].UpdatedAt);
@@ -448,17 +508,28 @@ static partial class Program
                   childNote.Title == "Synced child" &&
                   ReferenceEquals(Find<ListBox>(view, "TaskList").ItemsSource, root.Children),
                   "sync rebinds open child lists and nested details without changing view");
+            var completionSettings = Storage.LoadSettings();
+            completionSettings.ItemDeleteRetentionSeconds = 0;
+            ApplySettings(main, completionSettings);
+            Find<TextBox>(note, "Editor").Text = "Unsaved parent at completion";
+            Find<TextBox>(childNote, "Editor").Text = "Unsaved child at completion";
+            Check(!Directory.GetFiles(Storage.TasksDirectory, "task-archive-*.yaml").Any(),
+                  "undo and a sync without removals create no weekly archive");
             child.IsDone = true;
-            Invoke<object?>(main, "PrepareLocalForSync");
-            PumpDispatcher(TimeSpan.FromMilliseconds(20));
+            PumpDispatcher(TimeSpan.FromMilliseconds(50));
             Check(!root.HasSubtasks && root.Children.Count == 0 && !Notes(main).ContainsKey(child.Id),
-                  "completing a child deletes its descendants and closes nested windows");
+                  "the completion timer removes the child and its descendants and closes nested windows");
+            var archived = ReadArchivedTasks(Directory.GetFiles(Storage.TasksDirectory, "task-archive-*.yaml").Single(), root.Id);
+            Check(archived.Single(t => ArchivedId(t) == root.Id)["details"].ToString() == "Unsaved parent at completion" &&
+                  archived.Single(t => ArchivedId(t) == child.Id)["details"].ToString() == "Unsaved child at completion" &&
+                  Storage.LoadDetails(root.Id) == "Pending parent text",
+                  "timer completion archives dirty notes with autosave disabled, including a task that stays active");
             row.DataContext = root;
             PumpDispatcher(TimeSpan.FromMilliseconds(10));
             Check(Find<System.Windows.Shapes.Path>(row, "SubtasksIndicator").Visibility == Visibility.Collapsed &&
                   textIcon.Visibility == Visibility.Visible && plusIcon.Visibility == Visibility.Collapsed &&
                   Storage.LoadSnapshot().Tasks.All(t => !t.CompletedAt.HasValue),
-                  "deleting the last child restores the text bubble without an archive entry");
+                  "removing the last child restores the text bubble without creating a completed root record");
             note.Close();
             Invoke<object?>(main, "OpenDetails", root);
             Check(!Find<TextBox>(Notes(main)[root.Id], "Editor").IsVisible &&

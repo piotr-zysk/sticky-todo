@@ -210,7 +210,7 @@ public partial class MainWindow : Window
         var count = TaskTree.Flatten(task.Children).Count(t => !t.IsDone);
         return count == 0 || (CompletionConfirmation?.Invoke(task, count) ??
             MessageBox.Show(this,
-                $"\"{task.Title}\" has {count} unfinished subtask(s), including nested subtasks. Completing it will delete all its subtasks and their text details after the undo delay.\n\nComplete this task?",
+                $"\"{task.Title}\" has {count} unfinished subtask(s), including nested subtasks. After the undo delay, the task and its subtasks will leave the active list, and their full tree and notes will be saved to the weekly archive.\n\nComplete this task?",
                 "Unfinished subtasks", MessageBoxButton.YesNo, MessageBoxImage.Warning,
                 MessageBoxResult.No) == MessageBoxResult.Yes);
     }
@@ -282,7 +282,8 @@ public partial class MainWindow : Window
         try
         {
             var removed = TaskTree.Flatten(new[] { t }).ToList();
-            Storage.CompleteTask(t, _tasks);
+            Storage.CompleteTask(t, _tasks, DateTimeOffset.Now, id =>
+                _detailsSessions.TryGetValue(id, out var session) && session.IsDirty ? session.Text : null);
             foreach (var item in removed)
             {
                 item.RemoveTimer?.Stop();
