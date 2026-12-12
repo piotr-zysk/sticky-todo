@@ -3,11 +3,67 @@ using System.IO;
 using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Threading;
 using StickyTodo;
 
 static partial class Program
 {
+    static void CheckDetailsTimestamp()
+    {
+        var writes = new List<string>();
+        var session = new DetailsSaveSession("Before after", writes.Add) { AutoSaveIntervalSeconds = 0 };
+        var note = new DetailsWindow(new TaskItem { Title = "Timestamp" }, session);
+        var previousCulture = System.Globalization.CultureInfo.CurrentCulture;
+        try
+        {
+            System.Globalization.CultureInfo.CurrentCulture = new System.Globalization.CultureInfo("ar-SA");
+            note.Show();
+            PumpDispatcher(TimeSpan.FromMilliseconds(10));
+            var editor = Find<TextBox>(note, "Editor");
+            var binding = editor.InputBindings.OfType<KeyBinding>()
+                .Single(b => b.Key == Key.D && b.Modifiers == ModifierKeys.Control);
+            var command = (RoutedCommand)binding.Command;
+            editor.Select(7, 0);
+            var before = DateTime.Now;
+            Check(command.CanExecute(null, editor), "Ctrl+D is available in the details editor");
+            command.Execute(null, editor);
+            var after = DateTime.Now;
+            var timestamp = editor.Text.Substring(7, 18);
+            Check(DateTime.TryParseExact(timestamp, "[yyyy-MM-dd HH:mm]", System.Globalization.CultureInfo.InvariantCulture,
+                    System.Globalization.DateTimeStyles.None, out var inserted) &&
+                  inserted >= before.AddTicks(-(before.Ticks % TimeSpan.TicksPerMinute)) && inserted <= after,
+                "Ctrl+D inserts current local time with invariant digits and a 24-hour clock");
+            Check(editor.Text == $"Before {timestamp}after" && editor.CaretIndex == 25 && editor.SelectionLength == 0,
+                "timestamp insertion preserves surrounding text and places the caret after the timestamp");
+            Check(session.IsDirty && session.Text == editor.Text && writes.Count == 0,
+                "timestamp insertion follows the normal details autosave setting");
+            editor.Undo();
+            Check(editor.Text == "Before after", "timestamp insertion can be undone in one step");
+
+            editor.Select(0, 6);
+            command.Execute(null, editor);
+            Check(editor.Text.Length == 24 && editor.Text.EndsWith(" after") && editor.CaretIndex == 18 && editor.SelectionLength == 0,
+                "timestamp insertion replaces the selection and collapses it after the timestamp");
+            var edited = editor.Text;
+            note.SetCompletionState(blocked: true, pending: false);
+            Check(!command.CanExecute(null, editor), "completion locking disables timestamp insertion");
+            note.SetCompletionState(blocked: false, pending: false);
+            note.IsSyncing = true;
+            Check(!command.CanExecute(null, editor), "sync disables timestamp insertion");
+            note.IsSyncing = false;
+            editor.IsEnabled = false;
+            Check(!command.CanExecute(null, editor), "a disabled editor cannot insert timestamps");
+            editor.IsEnabled = true;
+            Check(editor.Text == edited, "locked timestamp checks leave details unchanged");
+        }
+        finally
+        {
+            System.Globalization.CultureInfo.CurrentCulture = previousCulture;
+            note.Close();
+        }
+    }
+
     static void CheckDetailsCopy()
     {
         var task = new TaskItem { Title = "Copy title Ω", UpdatedAt = Baseline };

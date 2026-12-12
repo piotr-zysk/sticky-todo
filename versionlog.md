@@ -1,5 +1,9 @@
 # Version history
 
+## 3.4.0 — 2026-12-12
+
+- Insert the current local timestamp in `[yyyy-MM-dd HH:mm]` format with Ctrl+D while editing details, replacing selected text when present.
+
 ## 3.3.0 — 2026-12-12
 
 - Turn all ancestor task titles red when an unfinished subtask is overdue. Due-date colors continue to reflect each task's own deadline.

@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Collections.Specialized;
+using System.Globalization;
 using System.Text;
 using System.Windows;
 using System.Windows.Input;
@@ -52,6 +53,21 @@ public partial class DetailsWindow : Window
         ChildView.AddPanelVisibilityChanged += UpdateWindowSize;
         _session = session;
         Editor.Text = session.Text;
+        var insertTimestamp = new RoutedCommand();
+        Editor.InputBindings.Add(new KeyBinding(insertTimestamp, Key.D, ModifierKeys.Control));
+        Editor.CommandBindings.Add(new CommandBinding(insertTimestamp, (_, e) =>
+        {
+            if (IsSyncing || Editor.IsReadOnly || !Editor.IsEnabled || _mode != TaskWindowMode.Editor) return;
+            var start = Editor.SelectionStart;
+            var timestamp = DateTime.Now.ToString("[yyyy-MM-dd HH:mm]", CultureInfo.InvariantCulture);
+            Editor.SelectedText = timestamp;
+            Editor.Select(start + timestamp.Length, 0);
+            e.Handled = true;
+        }, (_, e) =>
+        {
+            e.CanExecute = !IsSyncing && !Editor.IsReadOnly && Editor.IsEnabled && _mode == TaskWindowMode.Editor;
+            e.Handled = true;
+        }));
         task.HasDetails = !string.IsNullOrWhiteSpace(session.Text);
         Editor.TextChanged += (_, _) =>
         {

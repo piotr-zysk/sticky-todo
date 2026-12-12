@@ -29,6 +29,7 @@ static partial class Program
             CheckDetailsSaving();
             CheckConfigurableAutoSave();
             CheckDetailsCopy();
+            CheckDetailsTimestamp();
             CheckMarkdownRendering();
             CheckMarkdownWindow();
             CheckTaskWindowModes();
