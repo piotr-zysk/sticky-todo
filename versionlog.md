@@ -1,5 +1,9 @@
 # Version history
 
+## 3.2.0 — 2026-12-12
+
+- Show or hide each task window's subtask list independently of its text view, remembering the choice locally. Hidden lists show a subtask count, and Add subtask reveals the list. Use a crossed-out T for the hidden-text view.
+
 ## 3.1.1 — 2026-12-06
 
 - Use grey borders on the main window and task windows with all background colors.

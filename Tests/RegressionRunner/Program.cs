@@ -30,6 +30,7 @@ static partial class Program
             CheckMarkdownRendering();
             CheckMarkdownWindow();
             CheckTaskWindowModes();
+            CheckSubtaskVisibility();
             CheckDetailsIndicatorsAndSettings();
             CheckDetailsFileFailures();
             CheckTaskStorageMigration();

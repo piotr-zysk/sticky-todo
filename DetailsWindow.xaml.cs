@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Collections.Specialized;
 using System.Text;
 using System.Windows;
 using System.Windows.Input;
@@ -14,7 +15,7 @@ public partial class DetailsWindow : Window
     const double BaseMinWidth = 320, MinDetailsHeight = 73;
     static readonly Geometry EditorIcon = Geometry.Parse("M 2,12 L 3,8 10,1 14,5 7,12 Z M 8,3 L 12,7");
     static readonly Geometry MarkdownIcon = Geometry.Parse("M 1,11 V 3 L 5,7 9,3 V 11 M 14,3 V 11 M 11,8 L 14,11 17,8");
-    static readonly Geometry SubtasksIcon = Geometry.Parse("M 0,1 H 2 V 3 H 0 Z M 5,2 H 14 M 0,6 H 2 V 8 H 0 Z M 5,7 H 14 M 0,11 H 2 V 13 H 0 Z M 5,12 H 14");
+    static readonly Geometry HiddenTextIcon = Geometry.Parse("M 2,2 H 14 M 8,2 V 14 M 5,14 H 11 M 1,1 L 15,15");
 
     readonly DetailsSaveSession _session;
     readonly MainWindow? _coordinator;
@@ -29,6 +30,7 @@ public partial class DetailsWindow : Window
     public bool IsDocked { get; private set; } = true;
     public Action? PlacementRequested { get; set; }
     TaskWindowMode _mode;
+    bool _subtasksVisible = true;
 
     public DetailsWindow(TaskItem task, DetailsSaveSession session) : this(task, session, null) { }
 
@@ -37,6 +39,10 @@ public partial class DetailsWindow : Window
         InitializeComponent();
         DataContext = task;
         _coordinator = coordinator;
+        _subtasksVisible = coordinator?.Settings.AreTaskWindowSubtasksVisible(task.Id) ?? true;
+        ChildView.Visibility = _subtasksVisible ? Visibility.Visible : Visibility.Collapsed;
+        task.Children.CollectionChanged += Children_CollectionChanged;
+        UpdateSubtasksButton();
         if (coordinator?.GetTaskWindowSize(task.Id) is { } size)
             (_baseWidth, _detailsHeight) = size;
         SettingsButton.IsEnabled = coordinator != null;
@@ -63,13 +69,18 @@ public partial class DetailsWindow : Window
             Close();
         };
         Closing += OnClosing;
-        Closed += (_, _) => { _saveTimer.Stop(); ChildView.Detach(); };
+        Closed += (_, _) =>
+        {
+            _saveTimer.Stop();
+            ChildView.Detach();
+            ((TaskItem)DataContext).Children.CollectionChanged -= Children_CollectionChanged;
+        };
         Loaded += (_, _) =>
         {
             UpdateWindowSize();
             if (_mode == TaskWindowMode.SubtasksOnly)
             {
-                if (!ChildView.MoveFocus(new TraversalRequest(FocusNavigationDirection.First))) ViewButton.Focus();
+                if (!_subtasksVisible || !ChildView.MoveFocus(new TraversalRequest(FocusNavigationDirection.First))) SubtasksButton.Focus();
             }
             else if (_mode == TaskWindowMode.Markdown) MarkdownPreview.Focus();
             else Editor.Focus();
@@ -78,8 +89,13 @@ public partial class DetailsWindow : Window
         PreviewTextInput += (_, e) =>
         {
             if (_coordinator != null && ChildView.IsEnabled &&
-                (_mode == TaskWindowMode.SubtasksOnly || ChildView.IsKeyboardFocusWithin))
+                (_mode == TaskWindowMode.SubtasksOnly || ChildView.IsKeyboardFocusWithin) &&
+                Keyboard.FocusedElement is not System.Windows.Controls.TextBox &&
+                !string.IsNullOrEmpty(e.Text) && !char.IsControl(e.Text[0]))
+            {
+                if (!_subtasksVisible && !TrySetSubtasksVisible(true)) return;
                 ChildView.Window_PreviewTextInput(this, e);
+            }
         };
         Deactivated += (_, _) => CommitTaskEdits();
         SizeChanged += (_, e) =>
@@ -142,7 +158,59 @@ public partial class DetailsWindow : Window
             _coordinator?.ShowWindowSettings(this, (TaskItem)DataContext);
     }
 
-    void AddChild_Click(object sender, RoutedEventArgs e) => ChildView.ToggleAddPanel();
+    void AddChild_Click(object sender, RoutedEventArgs e)
+    {
+        e.Handled = true;
+        if (IsSyncing || !AddChildButton.IsEnabled) return;
+        if (!_subtasksVisible)
+        {
+            if (TrySetSubtasksVisible(true)) ChildView.ShowAddPanel();
+        }
+        else ChildView.ToggleAddPanel();
+    }
+
+    void Subtasks_Click(object sender, RoutedEventArgs e)
+    {
+        e.Handled = true;
+        if (!IsSyncing) TrySetSubtasksVisible(!_subtasksVisible);
+    }
+
+    bool TrySetSubtasksVisible(bool visible)
+    {
+        try
+        {
+            if (!visible) CommitTaskEdits();
+            _coordinator?.SaveTaskWindowSubtaskVisibility(((TaskItem)DataContext).Id, visible);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, $"Could not remember the subtask list visibility.\n\n{ex.Message}", "Save failed", MessageBoxButton.OK, MessageBoxImage.Error);
+            return false;
+        }
+        if (!visible && ChildView.IsKeyboardFocusWithin) SubtasksButton.Focus();
+        _subtasksVisible = visible;
+        ChildView.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+        UpdateSubtasksButton();
+        UpdateWindowSize();
+        return true;
+    }
+
+    void Children_CollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
+    {
+        UpdateSubtasksButton();
+        ScheduleSizeUpdate();
+    }
+
+    void UpdateSubtasksButton()
+    {
+        var count = ((TaskItem)DataContext).Children.Count;
+        SubtasksIcon.Visibility = _subtasksVisible ? Visibility.Visible : Visibility.Collapsed;
+        SubtasksCount.Visibility = _subtasksVisible ? Visibility.Collapsed : Visibility.Visible;
+        SubtasksCount.Text = count > 9 ? "9+" : count.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        var description = $"{(_subtasksVisible ? "Hide" : "Show")} subtask list ({count} {(count == 1 ? "subtask" : "subtasks")})";
+        SubtasksButton.ToolTip = description;
+        AutomationProperties.SetName(SubtasksButton, description);
+    }
 
     internal void SetPasteState(bool visible, bool enabled)
     {
@@ -182,8 +250,8 @@ public partial class DetailsWindow : Window
         var (icon, description) = mode switch
         {
             TaskWindowMode.Editor => (EditorIcon, "Text editor. Switch to Markdown preview"),
-            TaskWindowMode.Markdown => (MarkdownIcon, "Markdown preview. Switch to subtasks only"),
-            _ => (SubtasksIcon, "Subtasks only. Switch to text editor")
+            TaskWindowMode.Markdown => (MarkdownIcon, "Markdown preview. Hide details text"),
+            _ => (HiddenTextIcon, "Details text hidden. Switch to text editor")
         };
         ViewIcon.Data = icon;
         ViewButton.ToolTip = description;
@@ -217,7 +285,10 @@ public partial class DetailsWindow : Window
     {
         _saveTimer.Stop();
         _session.Replace(text);
+        ((TaskItem)DataContext).Children.CollectionChanged -= Children_CollectionChanged;
         DataContext = task;
+        task.Children.CollectionChanged += Children_CollectionChanged;
+        UpdateSubtasksButton();
         if (_coordinator != null) ChildView.Configure(_coordinator, task.Children, task.Id);
         task.HasDetails = !string.IsNullOrWhiteSpace(text);
         _replacing = true;
@@ -306,9 +377,9 @@ public partial class DetailsWindow : Window
 
         var chromeHeight = HeaderAndBorderHeight;
         var subtasksOnly = _mode == TaskWindowMode.SubtasksOnly;
-        var addHeight = ChildView.MeasureAddPanelHeight(Math.Max(0, Width - borderWidth) / _zoom);
+        var addHeight = _subtasksVisible ? ChildView.MeasureAddPanelHeight(Math.Max(0, Width - borderWidth) / _zoom) : 0;
         var minimumBase = subtasksOnly ? chromeHeight : chromeHeight + MinDetailsHeight * _zoom;
-        var preferredRows = ChildView.PreferredRowsHeight;
+        var preferredRows = _subtasksVisible ? ChildView.PreferredRowsHeight : 0;
         // At the work-area limit, the add form can use the visible rows' space before taking space from details.
         var reservedListHeight = addHeight > 0 ? addHeight : Math.Min(TaskListControl.RowHeight, preferredRows);
         var baseHeight = subtasksOnly ? chromeHeight : Math.Min(chromeHeight + _detailsHeight * _zoom,
@@ -316,6 +387,7 @@ public partial class DetailsWindow : Window
         var rowBudget = (area.Height - baseHeight) / _zoom - addHeight;
         var rowsHeight = Math.Clamp(rowBudget, 0, preferredRows);
         ChildView.SetRowsHeight(rowsHeight);
+        ChildView.Height = addHeight + rowsHeight;
         _listHeight = (addHeight + rowsHeight) * _zoom;
         MinHeight = Math.Min(area.Height, minimumBase + _listHeight);
         if (!_resizingHeight) Height = Math.Min(area.Height, baseHeight + _listHeight);

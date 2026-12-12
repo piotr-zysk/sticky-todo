@@ -640,6 +640,16 @@ public partial class MainWindow : Window
         _settings.TaskWindowModes = candidate.TaskWindowModes;
     }
 
+    internal void SaveTaskWindowSubtaskVisibility(Guid id, bool visible)
+    {
+        var candidate = _settings.Copy();
+        var key = id.ToString("N");
+        if (visible) candidate.TaskWindowSubtaskVisibility.Remove(key);
+        else candidate.TaskWindowSubtaskVisibility[key] = false;
+        Storage.SaveSettings(candidate);
+        _settings.TaskWindowSubtaskVisibility = candidate.TaskWindowSubtaskVisibility;
+    }
+
     internal void ShowWindowSettings(DetailsWindow owner, TaskItem task)
     {
         if (_syncInProgress || _closeInProgress || task.IsBlocked || task.IsDone) return;

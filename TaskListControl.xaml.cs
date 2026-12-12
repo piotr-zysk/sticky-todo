@@ -80,6 +80,7 @@ public partial class TaskListControl : UserControl
 
     void Save() => _coordinator!.SaveAll();
     public void ToggleAddPanel() => AddToggle_Click(this, new RoutedEventArgs());
+    internal void ShowAddPanel() => OpenAddPanel();
     void Details_Click(object sender, RoutedEventArgs e)
     {
         e.Handled = true;

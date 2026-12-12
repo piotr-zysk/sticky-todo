@@ -38,6 +38,23 @@ public class AppearanceSettings
             _ => TaskWindowMode.Editor
         };
 
+    Dictionary<string, bool> _taskWindowSubtaskVisibility = new();
+    public Dictionary<string, bool> TaskWindowSubtaskVisibility
+    {
+        get => _taskWindowSubtaskVisibility;
+        set
+        {
+            _taskWindowSubtaskVisibility = new();
+            if (value == null) return;
+            foreach (var pair in value)
+                if (!pair.Value && Guid.TryParse(pair.Key, out var id) && id != Guid.Empty)
+                    _taskWindowSubtaskVisibility[id.ToString("N")] = false;
+        }
+    }
+
+    internal bool AreTaskWindowSubtasksVisible(Guid id) =>
+        TaskWindowSubtaskVisibility.GetValueOrDefault(id.ToString("N"), true);
+
     Dictionary<string, string> _windowBackgroundColors = new();
     public Dictionary<string, string> WindowBackgroundColors
     {
@@ -58,6 +75,7 @@ public class AppearanceSettings
         copy.RecentColors = ColorHelper.Sanitize(RecentColors);
         copy.WindowBackgroundColors = WindowBackgroundColors;
         copy.TaskWindowModes = TaskWindowModes;
+        copy.TaskWindowSubtaskVisibility = TaskWindowSubtaskVisibility;
         copy.Profiles = Profiles == null ? null : new(Profiles);
         return copy;
     }

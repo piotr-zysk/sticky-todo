@@ -18,6 +18,7 @@ static partial class Program
                 RecentColors = ["#FFFFFF"],
                 WindowBackgroundColors = new() { [Guid.NewGuid().ToString("N")] = "#223344" },
                 TaskWindowModes = new() { [Guid.NewGuid().ToString("N")] = "markdown" },
+                TaskWindowSubtaskVisibility = new() { [Guid.NewGuid().ToString("N")] = false },
                 BoldHighPriority = true,
                 ItemDeleteRetentionSeconds = 12,
                 DetailsAutoSaveIntervalSeconds = 100
@@ -39,7 +40,8 @@ static partial class Program
             var afterCapture = Storage.LoadSettings();
             Check(afterCapture.BackgroundColor == active.BackgroundColor && afterCapture.RecentColors.SequenceEqual(active.RecentColors) &&
                   afterCapture.WindowBackgroundColors.SequenceEqual(active.WindowBackgroundColors) &&
-                  afterCapture.TaskWindowModes.SequenceEqual(active.TaskWindowModes), "saving a profile leaves active settings intact");
+                  afterCapture.TaskWindowModes.SequenceEqual(active.TaskWindowModes) &&
+                  afterCapture.TaskWindowSubtaskVisibility.SequenceEqual(active.TaskWindowSubtaskVisibility), "saving a profile leaves active settings intact");
 
             var removedKeys = new[] { "    backgroundColor:", "    zoomPercent:", "    maxItemsToDisplay:" };
             var lines = File.ReadAllLines(path).Where(line => !removedKeys.Any(key => line.StartsWith(key, StringComparison.Ordinal)));
@@ -49,6 +51,8 @@ static partial class Program
                 "removing fields from profile YAML leaves them absent");
             var loaded = active.Copy();
             partial.ApplyTo(loaded);
+            Check(loaded.TaskWindowSubtaskVisibility.SequenceEqual(active.TaskWindowSubtaskVisibility),
+                "loading a profile preserves per-task list visibility");
             Check(loaded.BackgroundColor == "#ABCDEF" && loaded.ZoomPercent == 100 && loaded.MaxItemsToDisplay == 10 &&
                   loaded.Opacity == 0.7 && !loaded.BoldHighPriority && loaded.ItemDeleteRetentionSeconds == 0 &&
                   loaded.DetailsAutoSaveIntervalSeconds == 0, "partial profile changes only included fields");
