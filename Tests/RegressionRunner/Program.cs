@@ -22,6 +22,8 @@ static partial class Program
             CheckSettingsDialog();
             CheckSettingsProfiles();
             CheckDueTextFormatting();
+            CheckOverdueAncestors();
+            CheckOverdueAncestorWindows();
             CheckAddTaskDates();
             WithCleanStorage(CheckTaskRenderingAndTimers);
             CheckDetailsSaving();

@@ -1,5 +1,9 @@
 # Version history
 
+## 3.3.0 — 2026-12-12
+
+- Turn all ancestor task titles red when an unfinished subtask is overdue. Due-date colors continue to reflect each task's own deadline.
+
 ## 3.2.0 — 2026-12-12
 
 - Show or hide each task window's subtask list independently of its text view, remembering the choice locally. Hidden lists show a subtask count, and Add subtask reveals the list. Use a crossed-out T for the hidden-text view.

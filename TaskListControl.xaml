@@ -320,7 +320,7 @@
                                     <DataTrigger Binding="{Binding IsHigh}" Value="True">
                                         <Setter Property="FontWeight" Value="{DynamicResource HighPriorityFontWeight}"/>
                                     </DataTrigger>
-                                    <DataTrigger Binding="{Binding IsOverdue}" Value="True">
+                                    <DataTrigger Binding="{Binding IsOverdueInSubtree}" Value="True">
                                         <Setter Property="Foreground" Value="Red"/>
                                     </DataTrigger>
                                     <DataTrigger Binding="{Binding IsDone}" Value="True">

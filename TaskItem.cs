@@ -13,11 +13,31 @@ public class TaskItem : INotifyPropertyChanged
     public Guid? ParentId { get => _parentId; init => _parentId = value; }
     public DateTimeOffset? SubtasksDeletedAt { get; set; }
     public ObservableCollection<TaskItem> Children { get; } = new();
+    readonly HashSet<TaskItem> _observedChildren = new();
     public bool HasSubtasks => Children.Count != 0;
     bool _isBlocked;
     public bool IsBlocked { get => _isBlocked; internal set { if (_isBlocked == value) return; _isBlocked = value; Raise(); } }
 
-    public TaskItem() => Children.CollectionChanged += (_, _) => Raise(nameof(HasSubtasks));
+    public TaskItem() => Children.CollectionChanged += (_, _) => OnChildrenChanged();
+
+    void OnChildrenChanged()
+    {
+        var current = Children.ToHashSet();
+        foreach (var child in _observedChildren.Except(current))
+            child.PropertyChanged -= OnChildChanged;
+        foreach (var child in current.Except(_observedChildren))
+            child.PropertyChanged += OnChildChanged;
+        _observedChildren.Clear();
+        _observedChildren.UnionWith(current);
+        Raise(nameof(HasSubtasks));
+        Raise(nameof(IsOverdueInSubtree));
+    }
+
+    void OnChildChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(IsOverdueInSubtree))
+            Raise(nameof(IsOverdueInSubtree));
+    }
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
     public void Touch() => UpdatedAt = NextTimestamp(UpdatedAt);
     internal void ApplyMove(Guid? parentId, DateTimeOffset updatedAt)
@@ -55,6 +75,7 @@ public class TaskItem : INotifyPropertyChanged
             Touch();
             Raise();
             Raise(nameof(IsOverdue));
+            Raise(nameof(IsOverdueInSubtree));
         }
     }
     public bool IsEditingTitle { get => _editTitle; set { _editTitle = value; Raise(); } }
@@ -86,11 +107,13 @@ public class TaskItem : INotifyPropertyChanged
         Raise(nameof(DueTime));
         Raise(nameof(DueText));
         Raise(nameof(IsOverdue));
+        Raise(nameof(IsOverdueInSubtree));
     }
 
     public DateTime? Due => _date.HasValue ? _date.Value + (_time ?? new TimeSpan(23, 59, 59)) : null;
 
     public bool IsOverdue => !_done && Due.HasValue && Due.Value < DateTime.Now;
+    public bool IsOverdueInSubtree => !_done && (IsOverdue || Children.Any(child => child.IsOverdueInSubtree));
 
     public string DueText => FormatDueText(DateTime.Now);
 
@@ -112,6 +135,7 @@ public class TaskItem : INotifyPropertyChanged
     public void RefreshOverdue()
     {
         Raise(nameof(IsOverdue));
+        Raise(nameof(IsOverdueInSubtree));
         Raise(nameof(DueText));
     }
 
