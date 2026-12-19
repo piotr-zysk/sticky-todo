@@ -1,5 +1,9 @@
 # Version history
 
+## 3.4.1 — 2026-12-19
+
+- Reorder due-date picker shortcuts, rename Clear date to No date, and close the picker after selecting Today, No time, or No date.
+
 ## 3.4.0 — 2026-12-12
 
 - Insert the current local timestamp in `[yyyy-MM-dd HH:mm]` format with Ctrl+D while editing details, replacing selected text when present.

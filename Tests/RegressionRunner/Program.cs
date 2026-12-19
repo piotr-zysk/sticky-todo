@@ -652,11 +652,12 @@ static partial class Program
         task.EditDate = DateTime.Today.AddDays(2);
         task.EditHour = 14;
         task.EditMinute = 35;
+        task.IsEditingDue = true;
         var todayButton = Find<Button>(root, "DueTodayButton");
         todayButton.DataContext = task;
         todayButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Check(task.EditDate == DateTime.Today && task.EditHour == 14 && task.EditMinute == 35 && !task.IsEditingDue,
-            "Today changes the picker date while preserving the selected time and leaving the picker open");
+            "Today changes the picker date, preserves the selected time, and closes the picker");
     }
 
     static void PumpDispatcher(TimeSpan timeout)

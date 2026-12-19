@@ -215,7 +215,9 @@ public partial class TaskListControl : UserControl
 
     void DueToday_Click(object sender, RoutedEventArgs e)
     {
-        if (ItemOf(sender) is { } t) t.EditDate = DateTime.Today;
+        if (ItemOf(sender) is not { } t) return;
+        t.EditDate = DateTime.Today;
+        t.IsEditingDue = false;
     }
 
     void NoTime_Click(object sender, RoutedEventArgs e)
@@ -223,6 +225,7 @@ public partial class TaskListControl : UserControl
         if (ItemOf(sender) is not { } t) return;
         t.EditHour = null;
         t.EditMinute = null;
+        t.IsEditingDue = false;
     }
 
     static TaskItem? TagItem(object sender) => (sender as FrameworkElement)?.Tag as TaskItem;
