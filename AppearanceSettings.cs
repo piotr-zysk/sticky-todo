@@ -90,6 +90,13 @@ public class AppearanceSettings
         get => _maxItemsToDisplay;
         set => _maxItemsToDisplay = Math.Clamp(value, 1, 100);
     }
+    int _timerMinutes = TimerSession.DefaultMinutes;
+    // Local focus-timer length; not part of profiles, Reset, or sync.
+    public int TimerMinutes
+    {
+        get => _timerMinutes;
+        set => _timerMinutes = Math.Clamp(value, TimerSession.MinMinutes, TimerSession.MaxMinutes);
+    }
     public bool BoldHighPriority { get; set; }
     public int DetailsAutoSaveIntervalSeconds
     {

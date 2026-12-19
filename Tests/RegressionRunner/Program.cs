@@ -52,6 +52,7 @@ static partial class Program
             CheckSubtaskWindows();
             CheckTaskMoves();
             CheckWindowColors();
+            CheckTimer();
             Console.WriteLine("All regression checks passed.");
             return 0;
         }

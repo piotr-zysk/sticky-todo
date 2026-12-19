@@ -1,5 +1,29 @@
 # Version history
 
+## 3.6.1 — 2026-12-19
+
+- Timer: header buttons no longer show a white box when disabled (e.g. while counting).
+
+## 3.6.0 — 2026-12-19
+
+- Timer: replace the minutes box under the counter with a clock button in the header that opens a small dialog for the focus length; the current length is shown under the counter.
+
+## 3.5.3 — 2026-12-19
+
+- Timer button background now matches the window background (outlined, tinted only on hover/press).
+
+## 3.5.2 — 2026-12-19
+
+- Nudge the header tomato icon down to align with the other icons and give the Timer button the same corner radius as the window.
+
+## 3.5.1 — 2026-12-19
+
+- Timer: monochrome tomato icon, white window background when idle, and a wider rounded Start/Pause/Resume button.
+
+## 3.5.0 — 2026-12-19
+
+- Add a Pomodoro Timer window opened from a tomato button in the main header: editable focus minutes (default 25, remembered locally), Start focus time / Pause / Resume, a green-yellow-orange-red countdown background, and a sound plus white count-up when time runs out.
+
 ## 3.4.1 — 2026-12-19
 
 - Reorder due-date picker shortcuts, rename Clear date to No date, and close the picker after selecting Today, No time, or No date.

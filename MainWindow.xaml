@@ -61,6 +61,13 @@
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                 <Button x:Name="SyncButton" Style="{StaticResource FlatBtn}" Content="&#x21BB;" FontSize="19" Visibility="Collapsed"
                         ToolTip="Never synced" AutomationProperties.Name="Sync with Google Drive" Click="Sync_Click"/>
+                <Button x:Name="TimerButton" Style="{StaticResource FlatBtn}" ToolTip="Timer" AutomationProperties.Name="Timer" Click="Timer_Click">
+                    <Grid Width="14" Height="14">
+                        <Grid.RenderTransform><TranslateTransform Y="1.5"/></Grid.RenderTransform>
+                        <Ellipse Width="12" Height="10.5" VerticalAlignment="Bottom" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.2"/>
+                        <Path Stretch="Uniform" Width="8" Height="4" VerticalAlignment="Top" HorizontalAlignment="Center" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.1" StrokeLineJoin="Round" Data="M 0,3 L 3,2 4,0 5,2 8,3"/>
+                    </Grid>
+                </Button>
                 <Button Style="{StaticResource FlatBtn}" Content="+" FontWeight="Bold" ToolTip="Add task" Click="AddToggle_Click"/>
                 <Button x:Name="PasteButton" Style="{StaticResource FlatBtn}" Visibility="Collapsed"
                         ToolTip="Paste task at the bottom" AutomationProperties.Name="Paste task at the bottom" Click="Paste_Click">

@@ -258,7 +258,8 @@ public partial class SettingsWindow : Window
             RecentColors = Settings.RecentColors,
             WindowBackgroundColors = Settings.WindowBackgroundColors,
             TaskWindowModes = Settings.TaskWindowModes,
-            TaskWindowSubtaskVisibility = Settings.TaskWindowSubtaskVisibility
+            TaskWindowSubtaskVisibility = Settings.TaskWindowSubtaskVisibility,
+            TimerMinutes = Settings.TimerMinutes
         };
         SetControls();
         _preview(Settings);

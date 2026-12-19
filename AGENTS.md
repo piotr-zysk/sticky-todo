@@ -32,6 +32,7 @@ dotnet run --project Tests/RegressionRunner/RegressionRunner.csproj
 - `Tests/RegressionRunner/Program.cs` covers settings, rendering, timers, details sessions/windows, file failures, and storage migration. `DetailsChecks.cs` covers configurable autosave, clipboard copying, live details indicators, and settings preview/Cancel behavior. `SyncChecks.cs` covers timestamps, transactional storage, merges, retry logic, sync UI, token protection, and Drive HTTP behavior. `ConnectionChecks.cs` covers account persistence and close behavior.
 - Tests use fake transports/HTTP handlers, dummy credentials, and temporary connection directories; real Google access is unnecessary. Some storage tests temporarily replace files in the runner's executable directory and restore them in `finally`. Use disposable build output and avoid running multiple regression runners against the same output directory.
 - `SubtaskChecks.cs` covers recursive storage, deletion rollback, independent child merges, ancestor restoration, empty-list behavior, nested windows, completion confirmation/locking, and sync rebinding. If Windows Application Control blocks the generated runner `.exe`, run its built `RegressionRunner.dll` through the .NET host instead.
+- `TimerChecks.cs` covers timer state, color curve, window button flow, and `timerMinutes` persistence.
 - `SubtaskVisibilityChecks.cs` covers independent list/text visibility, per-task preferences, count badges, add-form drafts and focus, header-only sizing, moves, and collection rebinding.
 - `OverdueChecks.cs` covers inherited ancestor title coloring, independent due-date colors, completion/undo, hierarchy subscription changes, hidden lists, sync rebinding, and deadline refresh without storage writes.
 - For code changes, build and run the regression runner. Add focused behavioral coverage to the existing runner for meaningful logic changes, especially persistence, synchronization, and failure recovery. Do not introduce a new test framework without a task-specific reason.
@@ -53,6 +54,7 @@ dotnet run --project Tests/RegressionRunner/RegressionRunner.csproj
 | `MarkdownDetailsRenderer.cs` | Markdig parsing and native WPF Markdown preview, including tables, task checkboxes, and web links. |
 | `RoundedBorder.cs` | Rounded window border that clips content to its inner corners (used by the main and details window templates). |
 | `WindowPlacement.cs` | Details-window docking below or above the main window, work-area clamping, and monitor work-area lookup in DIPs. |
+| `TimerSession.cs`, `TimerWindow.xaml`, `TimerWindow.xaml.cs` | Pomodoro focus timer: UI-independent state machine with injectable clock and green-to-red color curve; docked Timer window opened by the main header tomato button. |
 | `AppearanceSettings.cs`, `SettingsWindow.xaml`, `SettingsWindow.xaml.cs` | Settings defaults/bounds, validation, live preview, persistence, Google account controls. |
 | `SyncSnapshot.cs` | Versioned sync schema and validation, whole-record merge, `IDriveTransport`, conditional upload retry engine. |
 | `GoogleDriveTransport.cs` | Drive folder/file discovery, snapshot download, ETag-based conditional upload, duplicate detection. |
@@ -143,6 +145,8 @@ Storage is based on the executable's directory (`Environment.ProcessPath`, falli
 - Multiple matching folders/files are an error. Do not pick an arbitrary duplicate. Use the same desktop OAuth client and Google account across computers because `drive.file` scope limits file visibility.
 - On close, remote sync failure offers Retry, Close anyway, or Cancel close. Local read/save failures keep the app open and must not offer Close anyway. Preserve guards against overlapping sync/close operations.
 - Google configuration lives under `%LOCALAPPDATA%\StickyTodo\Google`: `client.json`, `connection.json`, and encrypted token files under `tokens/`. Access/refresh tokens use Windows DPAPI with `CurrentUser`, never portable task files or `_settings.yaml`. Sign-out clears cached tokens without deleting tasks. Last successful sync is tracked per account.
+- The main header tomato button toggles a single Timer window (default 25 minutes, 1–180). It uses the same width, docking and stacking as task windows, is closed by its Close button, Esc, or app exit, and closing it stops the timer. Start/Pause/Resume count down while the background moves green → yellow → orange → red; at zero one system sound plays, the background turns white (it is also white when the window opens), and the counter counts up until Start focus time is pressed. The header clock button opens `TimerMinutesWindow` to change the length (disabled while counting). Local `timerMinutes` in `_settings.yaml` remembers it; it is excluded from profiles and sync and survives Settings Reset. The timer does not touch tasks or sync.
+
 
 ## Finishing a change
 

@@ -20,6 +20,7 @@ public partial class MainWindow : Window
     readonly ObservableCollection<TaskItem> _tasks = new();
     readonly Dictionary<Guid, DetailsWindow> _detailsWindows = new();
     readonly Dictionary<Guid, DetailsSaveSession> _detailsSessions = new();
+    TimerWindow? _timerWindow;
     readonly Dictionary<Guid, (double Width, double DetailsHeight)> _taskWindowSizes = new();
     AppearanceSettings _settings = new();
     readonly DispatcherTimer _overdueTimer = new() { Interval = TimeSpan.FromSeconds(30) };
@@ -514,6 +515,7 @@ public partial class MainWindow : Window
     void PlaceDetails(DetailsWindow note)
     {
         var occupied = _detailsWindows.Values.Where(w => w != note && w.IsDocked).Select(WindowRect).ToList();
+        if (_timerWindow is { IsDocked: true } timer) occupied.Add(WindowRect(timer));
         note.MoveTo(WindowPlacement.Place(WindowRect(this), DetailsSize(note), WindowPlacement.WorkArea(this), occupied));
     }
 
@@ -534,11 +536,13 @@ public partial class MainWindow : Window
                 note.MoveTo(point);
                 occupied.Add(new Rect(point, size));
             }
+            if (_timerWindow is { IsDocked: true } timer)
+                timer.MoveTo(WindowPlacement.Place(anchor, DetailsSize(timer), workArea, occupied));
         }
         finally { _placingDetails = false; }
     }
 
-    Size DetailsSize(DetailsWindow note)
+    static Size DetailsSize(Window note)
     {
         if (note.ActualWidth > 0 && note.ActualHeight > 0) return new Size(note.ActualWidth, note.ActualHeight);
         return new Size(note.Width, note.Height);
@@ -586,6 +590,7 @@ public partial class MainWindow : Window
         TaskView.ApplyAppearance(Background, Foreground, settings.BoldHighPriority);
         Opacity = settings.Opacity;
         ApplyZoom(settings.ZoomPercent / 100.0);
+        _timerWindow?.ApplyAppearance(Background, HeaderBar.Background, Foreground, Opacity, _zoom);
         RefreshWindowAppearance();
         foreach (var pair in _detailsSessions.ToList())
         {
@@ -608,6 +613,37 @@ public partial class MainWindow : Window
             current = tasks.TryGetValue(id, out var item) ? item.ParentId : null;
         }
         return _settings.BackgroundColor;
+    }
+
+    void Timer_Click(object sender, RoutedEventArgs e)
+    {
+        if (_timerWindow != null)
+        {
+            _timerWindow.Close();
+            return;
+        }
+        var timer = new TimerWindow(_settings.TimerMinutes, SaveTimerMinutes) { Owner = this, WindowStartupLocation = WindowStartupLocation.Manual };
+        _timerWindow = timer;
+        timer.ApplyAppearance(Background, HeaderBar.Background, Foreground, Opacity, _zoom);
+        timer.Closed += (_, _) => { if (_timerWindow == timer) _timerWindow = null; };
+        timer.PlacementRequested = ReplaceDockedDetails;
+        timer.Loaded += (_, _) => Dispatcher.BeginInvoke(ReplaceDockedDetails, DispatcherPriority.Loaded);
+        var occupied = _detailsWindows.Values.Where(w => w.IsDocked).Select(WindowRect).ToList();
+        timer.MoveTo(WindowPlacement.Place(WindowRect(this), new Size(timer.Width, timer.Height), WindowPlacement.WorkArea(this), occupied));
+        timer.Show();
+    }
+
+    void SaveTimerMinutes(int minutes)
+    {
+        if (_settings.TimerMinutes == minutes) return;
+        try
+        {
+            var candidate = _settings.Copy();
+            candidate.TimerMinutes = minutes;
+            Storage.SaveSettings(candidate);
+            _settings.TimerMinutes = minutes;
+        }
+        catch { /* the timer length is a convenience; keep the timer usable if settings cannot be written */ }
     }
 
     void ApplyWindowAppearance(DetailsWindow note, TaskItem task)

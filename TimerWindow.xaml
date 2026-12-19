@@ -1,0 +1,80 @@
+<Window x:Class="StickyTodo.TimerWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:StickyTodo"
+        Title="Timer" Icon="app.ico" Width="800" MinWidth="320" SizeToContent="Height"
+        WindowStyle="None" AllowsTransparency="True" ResizeMode="CanResize" Topmost="True"
+        BorderThickness="1" BorderBrush="Gray" FontFamily="Segoe UI" FontSize="13">
+    <WindowChrome.WindowChrome>
+        <WindowChrome CaptionHeight="0" ResizeBorderThickness="5" GlassFrameThickness="0" CornerRadius="0" UseAeroCaptionButtons="False"/>
+    </WindowChrome.WindowChrome>
+    <Window.Template>
+        <ControlTemplate TargetType="Window">
+            <local:RoundedBorder CornerRadius="8" Background="{TemplateBinding Background}"
+                                 BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}">
+                <AdornerDecorator><ContentPresenter/></AdornerDecorator>
+            </local:RoundedBorder>
+        </ControlTemplate>
+    </Window.Template>
+    <Window.Resources>
+        <Style x:Key="HeaderBtn" TargetType="Button">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="bd" Background="Transparent" CornerRadius="5">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="bd" Property="Background" Value="#33000000"/></Trigger>
+                            <Trigger Property="IsPressed" Value="True"><Setter TargetName="bd" Property="Background" Value="#44000000"/></Trigger>
+                            <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.35"/></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+    <DockPanel x:Name="RootPanel">
+        <Grid x:Name="HeaderBar" DockPanel.Dock="Top" Height="32" MouseLeftButtonDown="Header_MouseLeftButtonDown">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <TextBlock Text="Timer" VerticalAlignment="Center" Margin="7,0" FontWeight="SemiBold"/>
+            <Button x:Name="MinutesButton" Style="{StaticResource HeaderBtn}" Grid.Column="1" Width="30"
+                    Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Window}}"
+                    ToolTip="Set focus minutes" AutomationProperties.Name="Set focus minutes" Click="Minutes_Click">
+                <Path Width="14" Height="14" Stretch="Uniform" StrokeThickness="1.2" Opacity="0.85" StrokeLineJoin="Round"
+                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                      Data="M 7,0.5 A 6.5,6.5 0 1 1 6.99,0.5 Z M 7,3.5 V 7 L 9.8,8.8"/>
+            </Button>
+            <Button Style="{StaticResource HeaderBtn}" Grid.Column="2" Width="30" Content="&#x2715;" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Window}}"
+                    BorderThickness="0" Cursor="Hand" ToolTip="Close timer" AutomationProperties.Name="Close timer" Click="Close_Click"/>
+        </Grid>
+        <StackPanel Margin="24,10,24,18">
+            <TextBlock x:Name="TimeText" Text="25:00" FontSize="44" FontWeight="SemiBold" HorizontalAlignment="Center"
+                       AutomationProperties.Name="Time"/>
+            <TextBlock x:Name="MinutesLabel" HorizontalAlignment="Center" Margin="0,2,0,12" Opacity="0.75"/>
+            <Button x:Name="ActionButton" Content="Start focus time" Height="42" FontSize="15" FontWeight="SemiBold" Cursor="Hand"
+                    Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Window}}" Click="Action_Click">
+                <Button.Template>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="bd" CornerRadius="8" Background="Transparent" BorderBrush="#55000000" BorderThickness="1.5">
+                            <Border.Effect><DropShadowEffect BlurRadius="8" ShadowDepth="2" Opacity="0.25"/></Border.Effect>
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" TextElement.Foreground="{TemplateBinding Foreground}"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="bd" Property="Background" Value="#38000000"/></Trigger>
+                            <Trigger Property="IsPressed" Value="True"><Setter TargetName="bd" Property="Background" Value="#50000000"/></Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="bd" Property="BorderBrush" Value="#99000000"/></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Button.Template>
+            </Button>
+        </StackPanel>
+    </DockPanel>
+</Window>
