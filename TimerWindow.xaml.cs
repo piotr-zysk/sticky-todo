@@ -97,9 +97,13 @@ public partial class TimerWindow : Window
     {
         var area = WindowPlacement.WorkArea(IsDocked && Owner != null ? Owner : this);
         _appliedWidth = Zoom.Fit(Math.Max(BaseMinWidth, _baseWidth), _zoom, area.Width);
+        // A shown SizeToContent window ignores Width changes and does not refit after a transform change,
+        // so switch to Manual, resize, then re-arm height fitting.
+        SizeToContent = SizeToContent.Manual;
         MinWidth = Zoom.Fit(BaseMinWidth, _zoom, area.Width);
         MaxWidth = area.Width;
         Width = _appliedWidth;
+        SizeToContent = SizeToContent.Height;
     }
 
     static string Format(TimeSpan span)

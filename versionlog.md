@@ -1,5 +1,9 @@
 # Version history
 
+## 3.7.1 — 2026-12-19
+
+- Fix the Timer window not zooming with the app zoom level: it now resizes its width and height when the zoom changes.
+
 ## 3.7.0 — 2026-12-19
 
 - Timer: the countdown now starts from a nearly white green, darkens to green, turns yellow at half of the time, then orange and red as before.
