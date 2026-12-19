@@ -5,7 +5,7 @@
     <UseWPF>true</UseWPF>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <Version>3.6.1</Version>
+    <Version>3.7.0</Version>
     <AssemblyName>StickyTodo</AssemblyName>
     <ApplicationIcon>app.ico</ApplicationIcon>
   </PropertyGroup>

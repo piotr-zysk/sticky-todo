@@ -90,13 +90,13 @@ public sealed class TimerSession
 
     DateTime _overtimeStart;
 
-    public static readonly Color Green = Color.FromRgb(0x7B, 0xC9, 0x6F), Yellow = Color.FromRgb(0xF5, 0xE6, 0x63),
-        Orange = Color.FromRgb(0xF5, 0xA7, 0x42), Red = Color.FromRgb(0xE5, 0x53, 0x3D);
+    public static readonly Color PaleGreen = Color.FromRgb(0xF1, 0xFA, 0xEE), Green = Color.FromRgb(0x7B, 0xC9, 0x6F),
+        Yellow = Color.FromRgb(0xF5, 0xE6, 0x63), Orange = Color.FromRgb(0xF5, 0xA7, 0x42), Red = Color.FromRgb(0xE5, 0x53, 0x3D);
 
-    /// <summary>Green → yellow → orange → red across progress 0..1.</summary>
+    /// <summary>Near-white green → green (25%) → yellow (50%) → orange (75%) → red across progress 0..1.</summary>
     public static Color ColorFor(double progress)
     {
-        Color[] stops = [Green, Yellow, Orange, Red];
+        Color[] stops = [PaleGreen, Green, Yellow, Orange, Red];
         var p = double.IsFinite(progress) ? Math.Clamp(progress, 0, 1) * (stops.Length - 1) : 0;
         var i = Math.Min((int)p, stops.Length - 2);
         var t = p - i;

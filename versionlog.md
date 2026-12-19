@@ -1,5 +1,9 @@
 # Version history
 
+## 3.7.0 — 2026-12-19
+
+- Timer: the countdown now starts from a nearly white green, darkens to green, turns yellow at half of the time, then orange and red as before.
+
 ## 3.6.1 — 2026-12-19
 
 - Timer: header buttons no longer show a white box when disabled (e.g. while counting).

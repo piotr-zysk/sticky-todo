@@ -42,9 +42,9 @@ static partial class Program
         session.Minutes = 9999;
         Check(session.Minutes == 180, "timer minutes clamp to the upper bound");
 
-        Check(TimerSession.ColorFor(0) == TimerSession.Green && TimerSession.ColorFor(1) == TimerSession.Red, "timer colors run from green to red");
-        Check(TimerSession.ColorFor(1.0 / 3) == TimerSession.Yellow && TimerSession.ColorFor(2.0 / 3) == TimerSession.Orange, "timer passes through yellow and orange");
-        var mid = TimerSession.ColorFor(1.0 / 6);
+        Check(TimerSession.ColorFor(0) == TimerSession.PaleGreen && TimerSession.ColorFor(1) == TimerSession.Red, "timer colors run from pale green to red");
+        Check(TimerSession.ColorFor(0.25) == TimerSession.Green && TimerSession.ColorFor(0.5) == TimerSession.Yellow && TimerSession.ColorFor(0.75) == TimerSession.Orange, "timer darkens to green, is yellow at half time, then orange");
+        var mid = TimerSession.ColorFor(0.375);
         Check(mid.R > TimerSession.Green.R && mid.R < TimerSession.Yellow.R, "timer colors blend gradually between stops");
 
         CheckTimerWindow();
